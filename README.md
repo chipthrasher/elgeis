@@ -6,10 +6,10 @@ The site runs in Docker, driven by [Task](https://taskfile.dev). To start it (th
 
 ```sh
 cp .env.example .env
-task up
+task dev
 ```
 
-`task logs` follows the logs (`task logs -- backend` for one service), and `task down` stops it.
+`task dev` pulls, restarts the site, and follows the logs (Ctrl-C stops following; the site keeps running). For one step at a time, add `DEV=1`: `task up DEV=1`, `task logs DEV=1` (`task logs DEV=1 -- backend` for one service), and `task down DEV=1`.
 
 The site is at http://localhost:8080. When you save a frontend file, it rebuilds and open pages reload; when you save a backend file, the backend restarts. After changing `package.json`, run the command again so the images are rebuilt.
 
@@ -41,10 +41,10 @@ Database tests are skipped unless `DATABASE_URL` points at a Postgres server whe
 On the server, copy `.env.example` to `.env`, fill it in (see below), and start it:
 
 ```sh
-task up PROD=1
+task up
 ```
 
-To update it, `git pull` and run `task up PROD=1` again. `task logs PROD=1` and `task down PROD=1` work the same way.
+To update it, `git pull` and run `task down up logs`. `task logs` and `task down` work on their own too.
 
 It serves plain HTTP on `HTTP_PORT`. To put it on the internet:
 
