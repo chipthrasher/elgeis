@@ -144,7 +144,8 @@ export function createEditor(map: L.Map, layers: MapLayer[], index: ObjectIndex)
 
     /* Home: pick a layer, then an object */
 
-    async function home(layerId = draft?.layerId ?? layers[0]?.layer.id) {
+    // Starts on the draft's layer, or else the base layer (the political map).
+    async function home(layerId = draft?.layerId ?? (layers.find(l => l.layer.base) ?? layers[0])?.layer.id) {
         if (!layerId) return
         const data = await load(layerId)
         const select = el('select', {}, layers.map(l => el('option', { value: l.layer.id, selected: l.layer.id === layerId }, l.layer.name)))
@@ -207,7 +208,12 @@ export function createEditor(map: L.Map, layers: MapLayer[], index: ObjectIndex)
             const render = () => chosen.replaceChildren(...ids.map((linkedId, i) => {
                 const remove = button('×', () => { ids.splice(i, 1); render() }, 'link')
                 remove.title = 'Remove'
-                return el('span', { class: 'chip' }, [names.format(field, linkedId), remove])
+                // The name opens what it names, like a nation, in its own layer.
+                const layerId = layers.find(l => l.objects.some(o => o.object.id === linkedId))?.layer.id
+                const name = names.format(field, linkedId)
+                const open = layerId && button(name, () => form(layerId, linkedId), 'link name')
+                if (open) open.title = `Change ${name}`
+                return el('span', { class: 'chip' }, [open || name, remove])
             }))
             render()
 
