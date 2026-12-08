@@ -152,16 +152,20 @@ export function createEditor(map: L.Map, layers: MapLayer[], index: ObjectIndex)
 
         const search = el('input', { type: 'search', placeholder: 'Find something to change' })
         const results = el('div', { class: 'results' })
+        // Until something's typed, entries without a shape, which can't be
+        // clicked on the map, like the nations.
         const list = () => {
             const q = search.value.toLowerCase()
             const matches = data.objects
                 .map(o => ({ o, name: nameOf(data.layer, o) }))
-                .filter(({ name }) => q && name.toLowerCase().includes(q))
-                .slice(0, 30)
+                .filter(({ o, name }) => q ? name.toLowerCase().includes(q) : !o.geometry)
+                .sort((a, b) => a.name.localeCompare(b.name))
+                .slice(0, q ? 30 : undefined)
             results.replaceChildren(...matches.map(({ o, name }) =>
                 button(name + (o.properties.hidden ? ' (hidden)' : '') + (o.geometry ? '' : ' (no shape)'), () => form(layerId, o.id), 'result')))
         }
         search.addEventListener('input', list)
+        list()
 
         const current = await draftFor(layerId)
         show('Edit',

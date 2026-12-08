@@ -21,6 +21,7 @@ services:
       SMTP_URL: ${SMTP_URL:?Set SMTP_URL in .env}
       MAIL_FROM: ${MAIL_FROM:?Set MAIL_FROM in .env}
       LAYERS_REMOTE: ${LAYERS_REMOTE:-https://github.com/chipthrasher/elgeisdata.git}
+      LAYERS_BRANCH: ${LAYERS_BRANCH:-}
       LAYERS_REPO: /data/repo
       LAYERS_BUILD: /data/built/layers
       # Git over SSH uses the deploy key, and only trusts GitHub's real host key.

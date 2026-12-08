@@ -23,6 +23,20 @@ test('the repo is cloned from the remote into an empty folder once, then built',
     assert.throws(() => new LayersRepo(path.join(tmp, 'other'), build, path.join(tmp, 'missing')), /Command failed: git/)
 })
 
+test('a branch of the remote is followed, also by a repo cloned before', () => {
+    const { dir, build, remote } = testRepo()
+    git(remote, 'switch', '--quiet', '--create', 'dev')
+    git(remote, 'rm', '--quiet', 'political/pol_a.json')
+    git(remote, '-c', 'user.name=A', '-c', 'user.email=a@example.com', 'commit', '--quiet', '--message=On dev')
+    git(remote, 'switch', '--quiet', 'main')
+
+    new LayersRepo(dir, build, remote) // on main
+    const repo = new LayersRepo(dir, build, remote, new Set(), 'dev')
+    assert.deepEqual(subjects(dir), ['On dev', 'From the remote'])
+    assert.deepEqual(repo.data[0].objects.map(o => o.id), ['ent_a'])
+    assert.equal(git(dir, 'rev-parse', '--abbrev-ref', '@{upstream}').trim(), 'origin/dev')
+})
+
 test('commits write, delete, rebuild, and push', () => {
     const { dir, build, remote, repo } = testRepo()
     const renamed = { ...NATION, properties: { ...NATION.properties, name: 'Emeraldia' } }

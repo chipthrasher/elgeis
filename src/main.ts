@@ -54,7 +54,8 @@ async function main() {
             editor.settings(l.layer.id, pending ? "Made. A site admin will look at it before it's listed for everyone; until then, only its admins see it." : '')
         },
     })
-    const control = createLayerControl(map, [...layers.map(toggleOf), { id: 'dynmap', name: 'Dynmap Scrape', group: dynmap, byDefault: true, stacks: false }], community.browse)
+    // Layers with nothing to draw, like the nations, aren't listed.
+    const control = createLayerControl(map, [...layers.filter(l => l.objects.some(o => o.drawn)).map(toggleOf), { id: 'dynmap', name: 'Dynmap Scrape', group: dynmap, byDefault: true, stacks: false }], community.browse)
     openNewLayer = community.openNew
 
     const index = new ObjectIndex(layers.flatMap(l => l.objects))
