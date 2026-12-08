@@ -12,6 +12,7 @@ import { addPanes, colorObjects, loadLayers, loadPending, type MapLayer } from '
 import { ObjectIndex } from './objects.ts'
 import { createSidebar } from './sidebar.ts'
 import { getParam, setParam, setPath } from './url.ts'
+import { NATIONS } from '../shared/layer.ts'
 
 async function main() {
     let resolveEditor: (editor: ReturnType<typeof createEditor>) => void
@@ -54,8 +55,8 @@ async function main() {
             editor.settings(l.layer.id, pending ? "Made. A site admin will look at it before it's listed for everyone; until then, only its admins see it." : '')
         },
     })
-    // Layers with nothing to draw, like the nations, aren't listed.
-    const control = createLayerControl(map, [...layers.filter(l => l.objects.some(o => o.drawn)).map(toggleOf), { id: 'dynmap', name: 'Dynmap Scrape', group: dynmap, byDefault: true, stacks: false }], community.browse)
+    // The nations have nothing to draw, so they aren't listed.
+    const control = createLayerControl(map, [...layers.filter(l => l.layer.id !== NATIONS).map(toggleOf), { id: 'dynmap', name: 'Dynmap Scrape', group: dynmap, byDefault: true, stacks: false }], community.browse)
     openNewLayer = community.openNew
 
     const index = new ObjectIndex(layers.flatMap(l => l.objects))

@@ -52,7 +52,6 @@ test('layer manifests are checked', () => {
 test('valid objects pass', () => {
     assert.ok(objects.safeParse(portal).success)
     assert.ok(objects.safeParse({ ...portal, properties: { ...portal.properties, hidden: true } }).success)
-    assert.ok(objects.safeParse({ type: 'Feature', id: 'ent_a', geometry: null, properties: { color: '#ff3f3f' } }).success)
     assert.ok(objects.safeParse({
         ...portal,
         geometry: {
@@ -70,7 +69,8 @@ test('invalid objects fail', () => {
     bad({ geometry: { type: 'Point', coordinates: [1.5, 2] } }) // not a block position
     bad({ geometry: { type: 'LineString', coordinates: [[1, 2]] } }) // too short
     bad({ id: 'pol_a', geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 1]]] } }) // not closed
-    bad({ geometry: null }) // only entities lack geometry
+    bad({ geometry: null }) // only nations have no shape
+    bad({ id: 'ent_a' }) // only nations have ent_ IDs
     bad({ id: 'Adfelis' })
     props({ unknown: 'x' })
     props({ name: '' })
@@ -89,6 +89,13 @@ test('valuesOf lists references and entity names', () => {
     const disputed = { ...portal, properties: { line: ['lin_a', 'lin_b'], entities: ['ent_adfelis', 'ent_emeraldi'] } }
     assert.deepEqual(valuesOf(layer, objects.parse(disputed), 'reference'), ['lin_a', 'lin_b'])
     assert.deepEqual(valuesOf(layer, objects.parse(disputed), 'entities'), ['ent_adfelis', 'ent_emeraldi'])
+})
+
+test('nations, and only nations, have no shape', () => {
+    const nations = objectSchema(Layer.parse({ id: 'nations', name: 'Nations', dimension: 'overworld', titleField: 'name', fields: [{ key: 'name', label: 'Name', type: 'text' }] }))
+    assert.ok(nations.safeParse({ type: 'Feature', id: 'ent_a', geometry: null, properties: { name: 'Adfelis' } }).success)
+    assert.ok(!nations.safeParse({ type: 'Feature', id: 'ent_a', geometry: portal.geometry, properties: { name: 'Adfelis' } }).success)
+    assert.ok(!nations.safeParse({ type: 'Feature', id: 'pnt_a', geometry: null, properties: { name: 'Adfelis' } }).success)
 })
 
 test('text fields other than the title can be empty', () => {

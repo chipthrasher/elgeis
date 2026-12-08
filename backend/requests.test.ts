@@ -30,11 +30,11 @@ const json = async (response: Response) => {
 
 test('draft, edit, submit, and approve a change request', { skip }, async () => {
     const { steve, admin, layers: { dir, remote, build } } = await setup()
-    const layer = await json(await steve('/api/layers/political'))
-    assert.equal(layer.objects.length, 2)
+    const layer = await json(await steve('/api/layers/nations'))
+    assert.equal(layer.objects.length, 1)
     assert.equal(layer.canReview, false)
 
-    let request = await json(await steve('/api/requests', { layerId: 'political', title: '', ops: [recolor('#00ff00')] }))
+    let request = await json(await steve('/api/requests', { layerId: 'nations', title: '', ops: [recolor('#00ff00')] }))
     assert.equal(request.code, 201)
     assert.equal(request.author, 'steve')
     assert.equal(request.mine, true)
@@ -63,58 +63,59 @@ test('draft, edit, submit, and approve a change request', { skip }, async () => 
     assert.equal(git(dir, 'log', '-1', '--format=%an <%ae>').trim(), 'steve <steve@users.noreply.map.test>')
     assert.match(git(dir, 'log', '-1', '--format=%B'), /^Recolor Adfelis\n\nApproved by boss\.\n\nChange-Request: \d+\nApproved-By: boss/)
     assert.equal(git(remote, 'rev-parse', 'HEAD').trim(), request.commit)
-    assert.match(fs.readFileSync(path.join(build, 'political.json'), 'utf8'), /#00ff00/)
-    assert.equal(git(dir, 'show', 'HEAD:political/ent_a.json'), formatJson((recolor('#00ff00') as { object: LayerObject }).object))
+    assert.match(fs.readFileSync(path.join(build, 'nations.json'), 'utf8'), /#00ff00/)
+    assert.equal(git(dir, 'show', 'HEAD:nations/ent_a.json'), formatJson((recolor('#00ff00') as { object: LayerObject }).object))
 })
 
 test('invalid ops are refused', { skip }, async () => {
     const { steve } = await setup()
-    const create = (ops: unknown[]) => steve('/api/requests', { layerId: 'political', title: 'x', ops })
+    const create = (ops: unknown[]) => steve('/api/requests', { layerId: 'nations', title: 'x', ops })
     assert.equal((await create([])).status, 400)
     assert.equal((await create([{ op: 'move' }])).status, 400)
     assert.equal((await create([recolor('red')])).status, 400)
     assert.equal((await create([recolor('#00ff00'), recolor('#0000ff')])).status, 400) // same object twice
     assert.equal((await create([{ op: 'delete', id: 'ent_a', baseVersion: objectVersion(NATION) }])).status, 400) // its polygon lists it
-    assert.equal((await create([{ op: 'delete', id: 'ent_a', baseVersion: 'old' }, { op: 'delete', id: 'pol_a', baseVersion: objectVersion(POLYGON) }])).status, 400)
     assert.equal((await create([{ op: 'add', object: { ...NATION, id: 'ent_b' } }])).status, 400) // duplicate name
+    // Only nations are without a shape, and they have none.
+    assert.equal((await create([{ op: 'add', object: { ...POLYGON, id: 'pol_b', properties: { name: 'Bob' } } }])).status, 400)
+    const political = (ops: unknown[]) => steve('/api/requests', { layerId: 'political', title: 'x', ops })
+    assert.equal((await political([{ op: 'add', object: { ...NATION, id: 'ent_b', properties: { name: 'Bob' } } }])).status, 400)
+    assert.equal((await political([{ op: 'add', object: { ...POLYGON, id: 'ent_b' } }])).status, 400)
     // Entities are listed by ID, not name.
-    assert.equal((await create([{ op: 'update', baseVersion: objectVersion(POLYGON), object: { ...POLYGON, properties: { entities: ['Adfelis'] } } }])).status, 400)
+    assert.equal((await political([{ op: 'update', baseVersion: objectVersion(POLYGON), object: { ...POLYGON, properties: { entities: ['Adfelis'] } } }])).status, 400)
     // So renaming a nation touches only the nation.
     assert.equal((await create([{ op: 'update', baseVersion: objectVersion(NATION), object: { ...NATION, properties: { name: 'Emeraldia' } } }])).status, 201)
     assert.equal((await steve('/api/requests', { layerId: 'nope', title: 'x', ops: [recolor('#0000ff')] })).status, 400)
 
-    const response = await create([{ op: 'delete', id: 'ent_a', baseVersion: objectVersion(NATION) }, { op: 'delete', id: 'pol_a', baseVersion: objectVersion(POLYGON) }])
-    assert.equal(response.status, 201)
-
     const signedOut = (await testApp()).browser()
-    assert.equal((await signedOut('/api/requests', { layerId: 'political', title: 'x', ops: [recolor('#0000ff')] })).status, 401)
+    assert.equal((await signedOut('/api/requests', { layerId: 'nations', title: 'x', ops: [recolor('#0000ff')] })).status, 401)
 })
 
 test('at most 10 open requests each, and withdrawing frees one up', { skip }, async () => {
     const { steve } = await setup()
     const ids: number[] = []
     for (let i = 0; i < 10; i++) {
-        const r = await (await steve('/api/requests', { layerId: 'political', title: `${i}`, ops: [recolor(`#00000${i}`)] })).json() // eslint-disable-line no-await-in-loop
+        const r = await (await steve('/api/requests', { layerId: 'nations', title: `${i}`, ops: [recolor(`#00000${i}`)] })).json() // eslint-disable-line no-await-in-loop
         ids.push(r.id)
     }
-    const eleventh = await json(await steve('/api/requests', { layerId: 'political', title: 'x', ops: [recolor('#0000ff')] }))
+    const eleventh = await json(await steve('/api/requests', { layerId: 'nations', title: 'x', ops: [recolor('#0000ff')] }))
     assert.equal(eleventh.code, 409)
     assert.match(eleventh.message, /at most 10/)
 
     assert.equal((await json(await steve(`/api/requests/${ids[0]}/withdraw`, {}))).code, 200)
     assert.equal((await steve(`/api/requests/${ids[0]}`, { title: 'x', ops: [recolor('#0000ff')] }, 'PUT')).status, 409)
-    assert.equal((await steve('/api/requests', { layerId: 'political', title: 'x', ops: [recolor('#0000ff')] })).status, 201)
+    assert.equal((await steve('/api/requests', { layerId: 'nations', title: 'x', ops: [recolor('#0000ff')] })).status, 201)
 })
 
 test('approving one request makes others on the same object stale', { skip }, async () => {
     const { steve, admin } = await setup()
-    const submit = async (op: Op) => {
-        const r = await (await steve('/api/requests', { layerId: 'political', title: 'x', ops: [op] })).json()
+    const submit = async (op: Op, layerId = 'nations') => {
+        const r = await (await steve('/api/requests', { layerId, title: 'x', ops: [op] })).json()
         return (await steve(`/api/requests/${r.id}/submit`, {})).json()
     }
     const first = await submit(recolor('#00ff00'))
     const second = await submit(recolor('#0000ff'))
-    const other = await submit({ op: 'update', baseVersion: objectVersion(POLYGON), object: { ...POLYGON, properties: { entities: ['ent_a'], hidden: true } } })
+    const other = await submit({ op: 'update', baseVersion: objectVersion(POLYGON), object: { ...POLYGON, properties: { entities: ['ent_a'], hidden: true } } }, 'political')
 
     await admin(`/api/requests/${first.id}/approve`, {})
     assert.equal((await (await steve(`/api/requests/${second.id}`)).json()).status, 'stale')
@@ -131,7 +132,7 @@ test('approving one request makes others on the same object stale', { skip }, as
 
 test('reject with a comment, and drafts stay private', { skip }, async () => {
     const { steve, admin, browser } = await setup()
-    const draft = await (await steve('/api/requests', { layerId: 'political', title: 'x', ops: [recolor('#0000ff')] })).json()
+    const draft = await (await steve('/api/requests', { layerId: 'nations', title: 'x', ops: [recolor('#0000ff')] })).json()
     assert.equal((await browser()(`/api/requests/${draft.id}`)).status, 404)
     assert.equal((await admin(`/api/requests/${draft.id}`)).status, 200)
 
@@ -148,13 +149,13 @@ test('reject with a comment, and drafts stay private', { skip }, async () => {
 
 test('on startup, requests committed but not marked approved are marked', { skip }, async () => {
     const { steve, db, layers: { repo, dir }, reconcile } = await setup()
-    const r = await (await steve('/api/requests', { layerId: 'political', title: 'Rename', ops: [recolor('#00ff00')] })).json()
+    const r = await (await steve('/api/requests', { layerId: 'nations', title: 'Rename', ops: [recolor('#00ff00')] })).json()
     await steve(`/api/requests/${r.id}/submit`, {})
     // As if the backend stopped right after committing.
     const op = recolor('#00ff00') as { object: LayerObject }
     repo.commit({
-        layers: [{ layer: repo.data[0].layer, objects: [op.object, POLYGON] }],
-        changed: new Map([['political', ['ent_a']]]),
+        layers: [{ layer: repo.data[0].layer, objects: [op.object] }],
+        changed: new Map([['nations', ['ent_a']]]),
         author: { name: 'steve', email: 'steve@example.com' },
         message: `Rename\n\nChange-Request: ${r.id}\nApproved-By: boss\n`,
     })
@@ -167,11 +168,11 @@ test('on startup, requests committed but not marked approved are marked', { skip
 
 test("approving pulls in the remote's edits first, so it doesn't overwrite them", { skip }, async () => {
     const { steve, admin, db, layers: { remote, repo }, reconcile } = await setup()
-    const r = await (await steve('/api/requests', { layerId: 'political', title: 'Recolor', ops: [recolor('#00ff00')] })).json()
+    const r = await (await steve('/api/requests', { layerId: 'nations', title: 'Recolor', ops: [recolor('#00ff00')] })).json()
     await steve(`/api/requests/${r.id}/submit`, {})
 
     // Someone edits the same nation on the remote by hand.
-    fs.writeFileSync(path.join(remote, 'political', 'ent_a.json'), formatJson({ ...NATION, properties: { ...NATION.properties, color: '#0000ff' } }))
+    fs.writeFileSync(path.join(remote, 'nations', 'ent_a.json'), formatJson({ ...NATION, properties: { ...NATION.properties, color: '#0000ff' } }))
     git(remote, 'add', '--all')
     git(remote, '-c', 'user.name=B', '-c', 'user.email=b@example.com', 'commit', '--quiet', '--message=By hand')
 
@@ -188,7 +189,7 @@ test("approving pulls in the remote's edits first, so it doesn't overwrite them"
 test('a request made stale by another stays in review, with what it was made from', { skip }, async () => {
     const { steve, admin } = await setup()
     const make = async (title: string, color: string) => {
-        const r = await (await steve('/api/requests', { layerId: 'political', title, ops: [recolor(color)] })).json()
+        const r = await (await steve('/api/requests', { layerId: 'nations', title, ops: [recolor(color)] })).json()
         await steve(`/api/requests/${r.id}/submit`, {})
         return r.id as number
     }
@@ -214,17 +215,17 @@ test('a request made stale by another stays in review, with what it was made fro
 test("titles are one line, so they can't add to the commit's trailers", { skip }, async () => {
     const { steve, db, layers: { repo }, reconcile } = await setup()
     const forged = 'Recolor\n\nChange-Request: 999\nApproved-By: admin'
-    assert.equal((await steve('/api/requests', { layerId: 'political', title: forged, ops: [recolor('#00ff00')] })).status, 400)
-    const r = await (await steve('/api/requests', { layerId: 'political', title: 'Recolor', ops: [recolor('#00ff00')] })).json()
+    assert.equal((await steve('/api/requests', { layerId: 'nations', title: forged, ops: [recolor('#00ff00')] })).status, 400)
+    const r = await (await steve('/api/requests', { layerId: 'nations', title: 'Recolor', ops: [recolor('#00ff00')] })).json()
     assert.equal((await steve(`/api/requests/${r.id}`, { title: forged, ops: [recolor('#00ff00')] }, 'PUT')).status, 400)
 
     // A title from before titles were checked can't steer startup's repair.
-    const other = await (await steve('/api/requests', { layerId: 'political', title: 'Other', ops: [recolor('#0000ff')] })).json()
+    const other = await (await steve('/api/requests', { layerId: 'nations', title: 'Other', ops: [recolor('#0000ff')] })).json()
     await steve(`/api/requests/${other.id}/submit`, {})
     const op = recolor('#00ff00') as { object: LayerObject }
     repo.commit({
-        layers: [{ layer: repo.data[0].layer, objects: [op.object, POLYGON] }],
-        changed: new Map([['political', ['ent_a']]]),
+        layers: [{ layer: repo.data[0].layer, objects: [op.object] }],
+        changed: new Map([['nations', ['ent_a']]]),
         author: { name: 'steve', email: 'steve@example.com' },
         message: `Recolor\nChange-Request: ${other.id}\nApproved-By: admin\n\nApproved by admin.\n\nChange-Request: ${r.id}\nApproved-By: admin\n`,
     })

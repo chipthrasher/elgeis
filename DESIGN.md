@@ -2,7 +2,7 @@
 
 The goal is to make a community supported map. It's not for real life, it's for a Minecraft server with limited size coordinates. Thus, it's a square map of size 11k x 11k, with coordinates from top left (-5500, -5500) to bottom right (5500, 5500).
 
-The map is made of layers: the nations, the political map (their land claims), the Nether highway (portals and lines), and community layers. Each layer holds points, lines, polygons, and entities, each with a unique ID. Search, hover, and click are generic, driven by each layer's schema, so nothing in `src/` knows about any particular layer.
+The map is made of layers: the nations, the political map (their land claims), the Nether highway (portals and lines), and community layers. The nations layer holds only nations, which have no shape; every other layer holds only points, lines, and polygons. Each object has a unique ID. Search, hover, and click are generic, driven by each layer's schema, so apart from the nations, nothing in `src/` knows about any particular layer.
 
 Layers should have 1 to many Admins (users) who can approve change requests. Change requests are basically diffs to the layer. Like adding a polygon or changing a polygon's points. Ideally the layer should be formatted in a way that can have diffs.
 
@@ -16,7 +16,7 @@ Layers should have 1 to many Admins (users) who can approve change requests. Cha
 
 ## Political map
 
-- **Nations are entities.** An entity (`ent_` prefix) has a name, color, and wiki URL, and it's stored in the `nations` layer, an official layer of entries without shapes, since every layer lists them. It has its own admins, isn't listed in the layers control, and the editor lists its entries until something is searched for. Its color decides the color of everything that lists it.
+- **Nations are entities.** An entity (`ent_` prefix) has a name, color, and wiki URL, and it's stored in the `nations` layer, since every layer lists them. Nations are the only objects without a shape, and the nations layer holds nothing else; the build and change requests refuse anything that breaks this. The layer has its own admins, isn't listed in the layers control, and in the editor lists every nation and offers only "New nation". Its color decides the color of everything that lists it.
 - **Polygons list their entities by ID** (`"entities": ["ent_0068pnvf"]`), usually just one, so renaming a nation changes only the nation. Polygons listing the same entity are tied together, so hovering one highlights the rest. Other layers (like Nether portals and community layers) list entities the same way, so nations and their colors work across layers. A nation can have several polygons, or none. Entity names are unique, so the editor shows and accepts names and never makes people type IDs, and the build fails if an object lists an entity that doesn't exist.
 - **Each polygon has its own fields**, like its directory name and a map label override. The map shows the label if set, or else the polygon's entity names. The directory lists the polygon by its directory name, or else its entity names.
 - **Each polygon stores its own full border.** There are no TopoJSON-style shared arcs, which would make one border edit touch two nations. Instead, the editor snaps to the vertices of neighboring polygons. The review view warns about overlaps and gaps with neighbors, but doesn't block approval.
