@@ -1,55 +1,44 @@
 # Elgeis Map
 
-## Developing
-
-The site runs in Docker, driven by [Task](https://taskfile.dev). To start it (the frontend, the backend, Postgres, and [Mailpit](http://localhost:8025) to catch email):
+## Develop
 
 ```sh
 cp .env.example .env
-task up
+task dev
 ```
 
-`task logs` follows the logs (`task logs -- backend` for one service), and `task down` stops it.
+The site is at http://localhost:8080.
 
-The site is at http://localhost:8080. When you save a frontend file, it rebuilds and open pages reload; when you save a backend file, the backend restarts. After changing `package.json`, run the command again so the images are rebuilt.
+The dev site does not send real emails. Instead, emails go to Mailpit on [localhost:8025](http://localhost:8025).
 
-To sign in, create a test site admin (`admin@example.com`) and a test regular user (`user@example.com`):
+The dev site DOES use the real map data at [chipthrasher/elgeisdata](https://github.com/chipthrasher/elgeisdata). Be careful. If you change the schema, it will change locally. Idea: the dev site uses a specified branch of this repo that does not mess with main.
+
+The site
+
+## Deploy
+
+On the server, copy `.env.example` to `.env`, fill it in, and start it:
 
 ```sh
-docker compose exec backend node backend/seed.ts
+task up logs
 ```
 
-They have no passwords: under "Sign in", choose "Email me a link" (or "Forgot password?" to set one) and open the email in Mailpit. To make a new account, sign up and open the confirmation email in Mailpit.
-
-Map data lives in its own repo, [chipthrasher/elgeisdata](https://github.com/chipthrasher/elgeisdata): a folder per layer, each with a `layer.json` manifest plus one GeoJSON file per object. The backend clones it on first start and builds it into the static JSON the map loads.
-
-### Checks
-
-Linting and tests run on your machine, with Node 22.18 or newer (see `.nvmrc`):
-
+To update it:
 ```sh
-npm install
-npm run lint   # ESLint and TypeScript
-npm test
-npm run build  # bundle the frontend into dist/
+git pull && task down up logs
 ```
 
-Database tests are skipped unless `DATABASE_URL` points at a Postgres server where they can create throwaway databases, e.g. `DATABASE_URL=postgres://postgres:test@localhost:5432/postgres npm test`. Migrations live in `backend/migrations/` and run when the backend starts; `node backend/migrate.ts down` undoes the last one.
+This is built to run behind a Cloudflare tunnel, which handles all the HTTPS side.
 
-## Deploying
-
-On the server, copy `.env.example` to `.env`, fill it in (see below), and start it:
-
-```sh
-task up PROD=1
-```
-
-To update it, `git pull` and run `task up PROD=1` again. `task logs PROD=1` and `task down PROD=1` work the same way.
+Make sure `SITE_URL` is configured to the public `https://` address.
 
 It serves plain HTTP on `HTTP_PORT`. To put it on the internet:
 
-- **Use HTTPS.** Put it behind a reverse proxy or tunnel that terminates HTTPS, and set `SITE_URL` to the public `https://` address. Sign-in links and cookies are built from `SITE_URL`.
-- **Pass on the client's address.** Have your proxy send `X-Forwarded-For` and `X-Forwarded-Proto`, and list its address in `TRUSTED_PROXIES`. Otherwise every visitor looks like your proxy, and rate limits lump them together. The default, `private_ranges`, trusts localhost and private networks.
-- **Let the backend push the map data.** Put the private half of `elgeisdata`'s deploy key (one with write access) at `secrets/layers_deploy_key`, run `chmod 600 secrets/layers_deploy_key`, and set `LAYERS_REMOTE=git@github.com:chipthrasher/elgeisdata.git` in `.env`. The repo is cloned the first time the backend starts; if it already was over HTTPS, switch it with `docker compose exec backend git -C /data/repo remote set-url origin git@github.com:chipthrasher/elgeisdata.git`.
+To specify a data repo:
+1. Set `LAYERS_REMOTE` in `.env` to a Git URL like `git@github.com:chipthrasher/elgeisdata.git`
+2. Make a deploy key that has write/push access. Put the private key in `secrets/layers_deploy_key`
+3. Run `chmod 600 secrets/layers_deploy_key` and make sure `LAYERS_REMOTE` 
+
+Other tips:
 - **Set up SPF and DKIM** for the domain that sign-in email comes from, or it will land in spam.
-- **Back up.** Approved map data is pushed to a git remote after every change. Copy the `backups` volume, which holds nightly Postgres dumps, off the machine regularly.
+- **Back up.** Copy the `backups` volume, which holds nightly Postgres dumps, off the machine regularly.
