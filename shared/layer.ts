@@ -26,6 +26,10 @@ export const ObjectId = z.string().regex(/^(pnt|lin|pol|ent)_[0-9a-z]+$/, 'Expec
 // Official layers have readable IDs ("nether"); community layers get `lay_` IDs.
 export const LayerId = z.string().regex(/^([a-z]+|lay_[0-9a-z]+)$/, 'Expected a layer ID like "nether" or "lay_3k9x2m7q"')
 
+// The layer of nations: entities, which every layer can list and which have no
+// shape. It holds nothing else, and no other layer holds anything shapeless.
+export const NATIONS = 'nations'
+
 // --- Layer manifests -----------------------------------------------------------
 
 export const DIMENSIONS = ['overworld', 'nether'] as const
@@ -178,8 +182,11 @@ export function objectSchema(layer: Layer): z.ZodType<LayerObject> {
         geometry: Geometry.nullable(),
         properties: z.object(properties).strict(),
     }).strict().refine(
-        o => (idPrefixFor(o.geometry) === 'ent') === o.id.startsWith('ent_'),
-        { message: 'Entities (ent_ IDs) have no geometry, and every other object has some', path: ['id'] },
+        o => (o.geometry === null) === (layer.id === NATIONS),
+        { message: layer.id === NATIONS ? 'Nations have no shape' : 'Needs a shape: only nations have none', path: ['geometry'] },
+    ).refine(
+        o => o.id.startsWith('ent_') === (layer.id === NATIONS),
+        { message: layer.id === NATIONS ? 'Nations have ent_ IDs' : 'Only nations have ent_ IDs', path: ['id'] },
     ) as z.ZodType<LayerObject>
 }
 

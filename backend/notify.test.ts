@@ -23,7 +23,7 @@ test('reviewers hear about submitted requests, and authors about what happens to
     await send() // the sign-in emails aren't queued, so nothing
 
     const submit = async (title: string, color: string) => {
-        const r = await (await steve('/api/requests', { layerId: 'political', title, ops: [recolor(color)] })).json()
+        const r = await (await steve('/api/requests', { layerId: 'nations', title, ops: [recolor(color)] })).json()
         await steve(`/api/requests/${r.id}/submit`, {})
         return r.id
     }
@@ -33,8 +33,8 @@ test('reviewers hear about submitted requests, and authors about what happens to
     assert.match(sent[0].text, new RegExp(`steve asks you to review .*\\n\\nhttp://map.test/\\?request=${green}\\n`))
 
     // Otherwise the layer's admins, but not the author.
-    await admin('/api/layers/political/admins', { username: 'alex' })
-    await admin('/api/layers/political/admins', { username: 'steve' })
+    await admin('/api/layers/nations/admins', { username: 'alex' })
+    await admin('/api/layers/nations/admins', { username: 'steve' })
     await submit('Blue', '#0000ff')
     assert.deepEqual(await send(), ['alex@example.com'])
 
@@ -67,7 +67,7 @@ test("failed emails are retried, and given up on after a few tries", { skip }, a
 test('each address can only make so many changes a minute', { skip }, async () => {
     const { signIn } = await testApp({ rateLimit: { max: 3, windowMs: 60 * 1000 } })
     const steve = await signIn('steve@example.com', 'steve')
-    const create = () => steve('/api/requests', { layerId: 'political', title: 'x', ops: [] })
+    const create = () => steve('/api/requests', { layerId: 'nations', title: 'x', ops: [] })
     for (let i = 0; i < 3; i++) assert.equal((await create()).status, 400) // eslint-disable-line no-await-in-loop
     assert.equal((await create()).status, 429)
     // Reading isn't limited.
@@ -83,7 +83,7 @@ test('anyone can turn notifications off, signed in or from the link in an email'
     const { id: adminId } = await db.selectFrom('user').select('id').where('username', '=', 'boss').executeTakeFirstOrThrow()
     const link = settingsLink(SITE, 'test-secret-that-is-long-enough-to-use', adminId)
     const submit = async () => {
-        const r = await (await steve('/api/requests', { layerId: 'political', title: 'x', ops: [recolor('#00ff00')] })).json()
+        const r = await (await steve('/api/requests', { layerId: 'nations', title: 'x', ops: [recolor('#00ff00')] })).json()
         await steve(`/api/requests/${r.id}/submit`, {})
         await steve(`/api/requests/${r.id}/withdraw`, {})
         sent.length = 0

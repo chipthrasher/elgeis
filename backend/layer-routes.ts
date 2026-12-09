@@ -15,7 +15,7 @@
 import { Hono, type Context } from 'hono'
 import { html } from 'hono/html'
 import { z } from 'zod'
-import { DIMENSIONS, Field, Layer, newId, type LayerObject } from '../shared/layer.ts'
+import { DIMENSIONS, Field, Layer, NATIONS, newId, type LayerObject } from '../shared/layer.ts'
 import type { Db } from './db.ts'
 import { fail, isLayerAdmin, isSiteAdmin, parseBody, signedIn, siteAdmin, type Env } from './http.ts'
 import type { LayersRepo } from './layers.ts'
@@ -185,7 +185,9 @@ export function layerRoutes({ db, repo, siteUrl, serially, secret, mailFrom }: D
         const edit = await parseBody(c, LayerEdit)
         await serially(async () => {
             const { layer, objects } = find(c.req.param('id'))
-            const result = Layer.safeParse({ ...layer, ...edit, description: edit.description || undefined, labelField: edit.labelField || undefined, hoverLines: edit.hoverLines || undefined, defaultColor: edit.defaultColor || undefined })
+            // The nations' schema is fixed: the map names and colors areas by it.
+            const schema = layer.id === NATIONS ? { titleField: layer.titleField, labelField: layer.labelField, hoverLines: layer.hoverLines, defaultColor: layer.defaultColor, fields: layer.fields } : {}
+            const result = Layer.safeParse({ ...layer, ...edit, description: edit.description || undefined, labelField: edit.labelField || undefined, hoverLines: edit.hoverLines || undefined, defaultColor: edit.defaultColor || undefined, ...schema })
             if (!result.success) throw fail(400, z.prettifyError(result.error))
             const keys = new Set(['hidden', ...result.data.fields.map(f => f.key)])
             const trimmed = objects.flatMap(o => Object.keys(o.properties).some(k => !keys.has(k))

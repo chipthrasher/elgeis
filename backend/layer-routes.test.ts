@@ -6,7 +6,7 @@ import { objectVersion } from '../shared/changes.ts'
 import { sendQueued } from './notify.ts'
 import { testApp } from './test-app.ts'
 import { skip } from './test-db.ts'
-import { git, MANIFEST, NATION } from './test-layers.ts'
+import { git, MANIFEST, NATION, NATIONS_MANIFEST } from './test-layers.ts'
 
 async function setup() {
     const t = await testApp()
@@ -38,10 +38,10 @@ test('anyone can create a community layer, and becomes its admin', { skip }, asy
     assert.equal(layer.pending, true)
     assert.equal(git(dir, 'log', '-1', '--format=%an %s').trim(), 'steve Create the Farms layer')
     assert.equal(git(remote, 'rev-parse', 'HEAD'), git(dir, 'rev-parse', 'HEAD'))
-    assert.deepEqual(index(build), ['political'])
+    assert.deepEqual(index(build), ['nations', 'political'])
     assert.equal(fs.existsSync(path.join(build, `${layer.id}.json`)), false)
     for (const viewer of [alex, browser()]) {
-        assert.deepEqual((await (await viewer('/api/layers')).json()).map((l: { id: string }) => l.id), ['political']) // eslint-disable-line no-await-in-loop
+        assert.deepEqual((await (await viewer('/api/layers')).json()).map((l: { id: string }) => l.id), ['nations', 'political']) // eslint-disable-line no-await-in-loop
         assert.equal((await viewer(`/api/layers/${layer.id}`)).status, 404) // eslint-disable-line no-await-in-loop
     }
     assert.equal((await (await steve('/api/layers')).json()).find((l: { id: string }) => l.id === layer.id).pending, true)
@@ -49,14 +49,14 @@ test('anyone can create a community layer, and becomes its admin', { skip }, asy
     assert.equal((await steve(`/api/layers/${layer.id}/pending`, { approved: true })).status, 403)
     assert.equal((await approve(layer.id)).status, 200)
     assert.equal((await approve(layer.id)).status, 409)
-    assert.deepEqual(index(build), [layer.id, 'political'])
+    assert.deepEqual(index(build), [layer.id, 'nations', 'political'])
 
     assert.deepEqual(await (await steve(`/api/layers/${layer.id}/admins`)).json(), ['steve'])
     assert.equal((await json(await steve(`/api/layers/${layer.id}`))).canReview, true)
     assert.equal((await json(await alex(`/api/layers/${layer.id}`))).canReview, false)
     const list = await (await alex('/api/layers')).json()
     assert.deepEqual(list.map((l: { id: string, createdBy: string, admins: string[], canAdmin: boolean }) => [l.id, l.createdBy, l.admins, l.canAdmin]),
-        [[layer.id, 'steve', ['steve'], false], ['political', null, [], false]])
+        [[layer.id, 'steve', ['steve'], false], ['nations', null, [], false], ['political', null, [], false]])
     assert.equal((await (await steve('/api/layers')).json())[0].canAdmin, true)
 
     // Anyone can suggest changes to it, and its admin reviews them.
@@ -136,13 +136,13 @@ test('site admins mark layers official, and hide or delete community layers', { 
 
     // Hidden layers drop out of the map, and the list, except for site admins.
     assert.equal((await admin(`/api/layers/${layer.id}/hidden`, { hidden: true })).status, 200)
-    assert.deepEqual(index(build), ['political'])
+    assert.deepEqual(index(build), ['nations', 'political'])
     assert.equal(fs.existsSync(path.join(build, `${layer.id}.json`)), false)
-    assert.equal((await (await alex('/api/layers')).json()).length, 1)
+    assert.equal((await (await alex('/api/layers')).json()).length, 2)
     assert.equal((await (await admin('/api/layers')).json()).find((l: { id: string }) => l.id === layer.id).hidden, true)
     assert.equal((await admin(`/api/layers/${layer.id}/official`, { official: true })).status, 409)
     assert.equal((await admin(`/api/layers/${layer.id}/hidden`, { hidden: false })).status, 200)
-    assert.deepEqual(index(build), [layer.id, 'political'])
+    assert.deepEqual(index(build), [layer.id, 'nations', 'political'])
 
     // Official layers show by default, and can't be hidden or deleted.
     assert.equal((await json(await admin(`/api/layers/${layer.id}/official`, { official: true }))).official, true)
@@ -163,23 +163,23 @@ test('site admins mark layers official, and hide or delete community layers', { 
     assert.equal((await admin(`/api/layers/${layer.id}`, undefined, 'DELETE')).status, 200)
     assert.equal(fs.existsSync(path.join(dir, layer.id)), false)
     assert.match(git(dir, 'log', '-1', '--format=%s'), /Delete the Farms layer/)
-    assert.deepEqual(index(build), ['political'])
+    assert.deepEqual(index(build), ['nations', 'political'])
     assert.equal((await db.selectFrom('changeRequest').selectAll().execute()).length, 0)
     assert.equal((await steve(`/api/layers/${layer.id}`)).status, 404)
 
+    // The nations' schema is fixed, since the map names and colors areas by it.
+    const fixed = await json(await admin('/api/layers/nations', { name: 'Countries', titleField: 'color', fields: [{ key: 'color', label: 'Color', type: 'text' }] }, 'PUT'))
+    assert.equal(fixed.code, 200)
+    assert.equal(fixed.name, 'Countries')
+    assert.equal(fixed.titleField, 'name')
+    assert.deepEqual(fixed.fields, NATIONS_MANIFEST.fields)
+    assert.match(git(dir, 'show', 'HEAD:nations/ent_a.json'), /Adfelis/)
+
     // A layer whose objects another layer lists can't be deleted.
-    const nations = await (await steve('/api/layers', { name: 'Nations', dimension: 'overworld' })).json()
-    const r = await (await steve('/api/requests', { layerId: nations.id, title: 'x', ops: [{ op: 'add', object: { type: 'Feature', id: 'ent_b', geometry: null, properties: { name: 'Bob' } } }] })).json()
-    await steve(`/api/requests/${r.id}/submit`, {})
-    await steve(`/api/requests/${r.id}/approve`, {})
-    const polygon = JSON.parse(git(dir, 'show', 'HEAD:political/pol_a.json'))
-    const r2 = await (await steve('/api/requests', { layerId: 'political', title: 'y', ops: [{ op: 'update', baseVersion: objectVersion(polygon), object: { ...polygon, properties: { entities: ['ent_a', 'ent_b'] } } }] })).json()
-    await steve(`/api/requests/${r2.id}/submit`, {})
-    assert.equal((await admin(`/api/requests/${r2.id}/approve`, {})).status, 200)
-    const refused = await json(await admin(`/api/layers/${nations.id}`, undefined, 'DELETE'))
+    const refused = await json(await admin('/api/layers/nations', undefined, 'DELETE'))
     assert.equal(refused.code, 409)
-    assert.match(refused.message, /missing entity "ent_b"/)
-    assert.ok(fs.existsSync(path.join(dir, nations.id, 'layer.json')))
+    assert.match(refused.message, /missing entity "ent_a"/)
+    assert.ok(fs.existsSync(path.join(dir, 'nations', 'layer.json')))
 })
 
 test('site admins list accounts, and ban and unban them', { skip }, async () => {
@@ -213,13 +213,13 @@ test('site admins list accounts, and ban and unban them', { skip }, async () => 
     assert.equal(await (await (await signIn('steve@example.com'))('/api/auth/get-session')).json(), null)
     assert.notEqual(await (await alex('/api/auth/get-session')).json(), null)
     assert.equal((await steve('/api/requests', { layerId: 'political', title: 'x', ops: [{ op: 'delete', id: 'pol_a', baseVersion: objectVersion(NATION) }] })).status, 401)
-    assert.deepEqual(index(build), ['political'])
-    assert.equal((await (await alex('/api/layers')).json()).length, 1)
+    assert.deepEqual(index(build), ['nations', 'political'])
+    assert.equal((await (await alex('/api/layers')).json()).length, 2)
     assert.equal((await (await admin('/api/layers')).json()).find((l: { id: string }) => l.id === layer.id).creatorBanned, true)
 
     // Unbanning brings their layers back.
     assert.equal((await admin(`/api/users/${id}/banned`, { banned: false })).status, 200)
-    assert.deepEqual(index(build), [layer.id, 'political'])
+    assert.deepEqual(index(build), [layer.id, 'nations', 'political'])
     assert.equal((await (await signIn('steve@example.com'))('/api/layers', { name: 'Farms', dimension: 'overworld' })).status, 201)
 })
 
@@ -247,11 +247,11 @@ test('new layers wait for approval, unless their creator is trusted, and the sit
     const visit = (url: URL, method = 'GET') => browser()(url.pathname + url.search, undefined, method)
     assert.equal((await visit(new URL(`/api/layers/${farms.id}/reject${approveLink.search}`, approveLink), 'POST')).status, 403)
     assert.match(await (await visit(approveLink)).text(), /Approve Farms\?/)
-    assert.deepEqual(index(build), ['political'])
+    assert.deepEqual(index(build), ['nations', 'political'])
     const page = await visit(approveLink, 'POST')
     assert.equal(page.status, 200)
     assert.match(await page.text(), /Approved Farms/)
-    assert.deepEqual(index(build), [farms.id, 'political'])
+    assert.deepEqual(index(build), [farms.id, 'nations', 'political'])
     assert.match(await (await visit(rejectLink)).text(), /already approved/)
     assert.match(await (await visit(rejectLink, 'POST')).text(), /already approved/)
 
