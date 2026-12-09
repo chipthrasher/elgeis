@@ -6,7 +6,7 @@ import { objectVersion } from '../shared/changes.ts'
 import { sendQueued } from './notify.ts'
 import { testApp } from './test-app.ts'
 import { skip } from './test-db.ts'
-import { git, MANIFEST, NATION } from './test-layers.ts'
+import { git, MANIFEST, NATION, NATIONS_MANIFEST } from './test-layers.ts'
 
 async function setup() {
     const t = await testApp()
@@ -166,6 +166,14 @@ test('site admins mark layers official, and hide or delete community layers', { 
     assert.deepEqual(index(build), ['nations', 'political'])
     assert.equal((await db.selectFrom('changeRequest').selectAll().execute()).length, 0)
     assert.equal((await steve(`/api/layers/${layer.id}`)).status, 404)
+
+    // The nations' schema is fixed, since the map names and colors areas by it.
+    const fixed = await json(await admin('/api/layers/nations', { name: 'Countries', titleField: 'color', fields: [{ key: 'color', label: 'Color', type: 'text' }] }, 'PUT'))
+    assert.equal(fixed.code, 200)
+    assert.equal(fixed.name, 'Countries')
+    assert.equal(fixed.titleField, 'name')
+    assert.deepEqual(fixed.fields, NATIONS_MANIFEST.fields)
+    assert.match(git(dir, 'show', 'HEAD:nations/ent_a.json'), /Adfelis/)
 
     // A layer whose objects another layer lists can't be deleted.
     const refused = await json(await admin('/api/layers/nations', undefined, 'DELETE'))

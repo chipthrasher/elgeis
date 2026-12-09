@@ -2,7 +2,7 @@
 // objects have), and pick its other admins. Site admins also mark layers
 // official, hide or delete community layers, ban accounts, and read the audit log.
 
-import { FIELD_TYPES, ICONS, type Field, type FieldType, type Layer } from '../shared/layer.ts'
+import { FIELD_TYPES, ICONS, NATIONS, type Field, type FieldType, type Layer } from '../shared/layer.ts'
 import { getUser } from './account.ts'
 import { api, type FullLayer } from './api.ts'
 import { auditLog } from './audit.ts'
@@ -165,24 +165,28 @@ export function layerAdmin(show: Show, load: (layerId: string, fresh: boolean) =
             notice && el('p', { class: 'notice' }, notice),
             field('Name', name),
             field('Description', description),
-            el('h3', {}, 'Fields'),
-            el('p', { class: 'muted' }, 'What each thing in the layer can have. Removing a field removes its values from everything in the layer.'),
-            rows,
-            el('div', { class: 'row' }, [button('Add a field', () => {
-                const f: Field = { key: '', label: '', type: 'text' }
-                added.add(f)
-                fields.push(f)
-                render()
-                rows.querySelector<HTMLInputElement>('.schema-field:last-child input')?.focus()
-            })]),
-            choices,
-            el('label', { class: 'field' }, [
-                el('span', {}, 'Default color'),
-                el('small', { class: 'help' }, "For things without a color of their own, or from the political entities they list. Leave it empty for grey."),
-                el('div', { class: 'row' }, [defaultColor, colorPicker]),
+            ...(layerId === NATIONS ? [
+                el('p', { class: 'muted' }, 'Nations always have a name and a color, which the map names and colors areas by, so their fields are fixed.'),
+            ] : [
+                el('h3', {}, 'Fields'),
+                el('p', { class: 'muted' }, 'What each thing in the layer can have. Removing a field removes its values from everything in the layer.'),
+                rows,
+                el('div', { class: 'row' }, [button('Add a field', () => {
+                    const f: Field = { key: '', label: '', type: 'text' }
+                    added.add(f)
+                    fields.push(f)
+                    render()
+                    rows.querySelector<HTMLInputElement>('.schema-field:last-child input')?.focus()
+                })]),
+                choices,
+                el('label', { class: 'field' }, [
+                    el('span', {}, 'Default color'),
+                    el('small', { class: 'help' }, "For things without a color of their own, or from the political entities they list. Leave it empty for grey."),
+                    el('div', { class: 'row' }, [defaultColor, colorPicker]),
+                ]),
+                el('label', { class: 'check' }, [hoverLines, ' Lines show their hover card',
+                    el('small', { class: 'help' }, "Hovering a line shows its name, and clicking it finds it, like a point. Leave it off if the lines have no names, so they don't get in the way of what's beneath them.")]),
             ]),
-            el('label', { class: 'check' }, [hoverLines, ' Lines show their hover card',
-                el('small', { class: 'help' }, "Hovering a line shows its name, and clicking it finds it, like a point. Leave it off if the lines have no names, so they don't get in the way of what's beneath them.")]),
             error,
             el('div', { class: 'row' }, [button('Save', save, 'primary')]),
             await adminsSection(layerId),
