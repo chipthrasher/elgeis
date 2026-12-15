@@ -33,8 +33,12 @@ export function addExportButton(map: L.Map) {
 async function exportImage(map: L.Map) {
     const zoom = map.getZoom(), view = map.getSize(), home = map.getCenter()
     const container = map.getContainer()
+    // Dragging the map can leave it between pixels, which would put every
+    // shot between pixels too. Redrawing it from scratch (`true`) puts it
+    // back on them, and it's only ever moved by whole pixels after that.
+    map.setView(home, zoom, true as unknown as L.ZoomPanOptions)
     // The map's top-left corner, in pixels at this zoom.
-    const corner = () => map.containerPointToLayerPoint([0, 0]).add(map.getPixelOrigin())
+    const corner = () => map.containerPointToLayerPoint([0, 0]).add(map.getPixelOrigin()).round()
 
     // Everything drawn, in pixels at this zoom: shapes and images by where
     // they are, and dots and labels by what they cover, as labels stick out
