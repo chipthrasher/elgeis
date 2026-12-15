@@ -1325,3 +1325,10 @@ dialog.browse .browse-row > button {
   justify-content: center;
   background: var(--col-darkest);
 }
+
+/* The export button (see export.ts): a word, so as wide as it needs */
+.leaflet-bar a.export {
+  width: auto;
+  padding: 0 0.5rem;
+  font-size: 0.8rem;
+}

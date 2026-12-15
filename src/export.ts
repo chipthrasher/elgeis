@@ -20,7 +20,7 @@ const SCALE = 2
 const BAND_PIXELS = 2 ** 25
 
 export function addExportButton(map: L.Map) {
-    const button = el('a', { href: '#', role: 'button', title: 'Export image', 'aria-label': 'Export image' }, '⤓')
+    const button = el('a', { href: '#', role: 'button', class: 'export', title: 'Export image' }, 'Export')
     L.DomEvent.disableClickPropagation(button)
     button.addEventListener('click', e => {
         e.preventDefault()
