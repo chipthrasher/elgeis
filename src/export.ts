@@ -1,9 +1,9 @@
 // "Export image" (top-left, under the zoom buttons): saves the whole map as a
 // PNG, as it's shown now (the layers turned on, their order, highlights, and
 // so on) and at the zoom it's at, so the image looks like the screen, only
-// sharper (see SCALE). Only
-// the view is ever drawn, so it pans across the map a screenful at a time,
-// snapping each, and writes them into one image, a band of rows at a time.
+// sharper (see SCALE). Only the view is ever drawn, so it pans across the map
+// a screenful at a time, snapping each, and writes them into one image, a
+// band of rows at a time.
 
 import L from 'leaflet'
 import { domToCanvas } from 'modern-screenshot'
