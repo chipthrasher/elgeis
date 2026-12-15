@@ -1,5 +1,5 @@
-// A layers repo for tests, cloned from a stand-in remote with a small
-// political layer: one nation (ent_a) with one polygon (pol_a).
+// A layers repo for tests, cloned from a stand-in remote with one nation (ent_a)
+// and, in a small political layer, its polygon (pol_a).
 
 import { after } from 'node:test'
 import { execFileSync } from 'node:child_process'
@@ -20,6 +20,13 @@ export const MANIFEST = {
         { key: 'entities', label: 'Political entities', type: 'entities' },
     ],
 }
+export const NATIONS_MANIFEST = {
+    id: 'nations', name: 'Nations', dimension: 'overworld', titleField: 'name',
+    fields: [
+        { key: 'name', label: 'Name', type: 'text' },
+        { key: 'color', label: 'Color', type: 'color' },
+    ],
+}
 export const NATION: LayerObject = { type: 'Feature', id: 'ent_a', geometry: null, properties: { name: 'Adfelis', color: '#ff0000' } }
 export const POLYGON: LayerObject = {
     type: 'Feature', id: 'pol_a',
@@ -32,9 +39,10 @@ export function testRepo() {
     after(() => fs.rmSync(tmp, { recursive: true }))
 
     const remote = path.join(tmp, 'remote')
-    fs.mkdirSync(path.join(remote, 'political'), { recursive: true })
-    for (const o of [MANIFEST, NATION, POLYGON]) {
-        fs.writeFileSync(path.join(remote, 'political', (o.id === 'political' ? 'layer' : o.id) + '.json'), formatJson(o))
+    const files = { 'nations/layer.json': NATIONS_MANIFEST, 'nations/ent_a.json': NATION, 'political/layer.json': MANIFEST, 'political/pol_a.json': POLYGON }
+    for (const [file, json] of Object.entries(files)) {
+        fs.mkdirSync(path.join(remote, path.dirname(file)), { recursive: true })
+        fs.writeFileSync(path.join(remote, file), formatJson(json))
     }
     git(remote, 'init', '--quiet', '--initial-branch=main')
     git(remote, 'add', '--all')

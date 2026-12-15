@@ -2,7 +2,7 @@
 // only thing that writes either.
 //
 // On a fresh install the repo volume is empty, so the repo starts as a clone
-// of the remote (LAYERS_REMOTE). Each approved change request becomes one
+// of the remote (LAYERS_REMOTE), on its default branch or LAYERS_BRANCH. Each approved change request becomes one
 // commit, which is built and then pushed back to the remote. Commits made to
 // the remote some other way (by hand, or a merged pull request) are pulled in
 // by sync().
@@ -41,10 +41,15 @@ export class LayersRepo {
     // Layers a site admin has hidden, which are left out of the static JSON.
     hidden: Set<string>
 
-    constructor(dir: string, buildDir: string, remote: string, hidden = new Set<string>()) {
+    constructor(dir: string, buildDir: string, remote: string, hidden = new Set<string>(), branch?: string) {
         if (!fs.existsSync(path.join(dir, '.git'))) {
             fs.mkdirSync(dir, { recursive: true })
             git(dir, 'clone', '--quiet', remote, '.')
+        }
+        // Switching follows the remote's branch, also in a repo cloned before.
+        if (branch) {
+            git(dir, 'fetch', '--quiet', 'origin')
+            git(dir, 'switch', '--quiet', branch)
         }
         this.dir = dir
         this.buildDir = buildDir

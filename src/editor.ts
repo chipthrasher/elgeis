@@ -7,7 +7,7 @@ import type { GeoJsonObject } from 'geojson'
 import { MAX_OPEN_REQUESTS, mergeChanges, objectVersion, OPEN_STATUSES, opId, type Op } from '../shared/changes.ts'
 import { nearestOnLines } from '../shared/geometry.ts'
 import {
-    DIMENSION_SCALE, idPrefixFor, newId,
+    DIMENSION_SCALE, idPrefixFor, NATIONS, newId,
     type Field, type Geometry, type Layer, type LayerObject, type Position, type PropertyValue,
 } from '../shared/layer.ts'
 import { api, type ChangeRequest, type FullLayer } from './api.ts'
@@ -144,7 +144,8 @@ export function createEditor(map: L.Map, layers: MapLayer[], index: ObjectIndex)
 
     /* Home: pick a layer, then an object */
 
-    async function home(layerId = draft?.layerId ?? layers[0]?.layer.id) {
+    // Starts on the draft's layer, or else the base layer (the political map).
+    async function home(layerId = draft?.layerId ?? (layers.find(l => l.layer.base) ?? layers[0])?.layer.id) {
         if (!layerId) return
         const data = await load(layerId)
         const select = el('select', {}, layers.map(l => el('option', { value: l.layer.id, selected: l.layer.id === layerId }, l.layer.name)))
@@ -152,28 +153,32 @@ export function createEditor(map: L.Map, layers: MapLayer[], index: ObjectIndex)
 
         const search = el('input', { type: 'search', placeholder: 'Find something to change' })
         const results = el('div', { class: 'results' })
+        // Until something's typed, every nation, since they can't be clicked
+        // on the map.
         const list = () => {
             const q = search.value.toLowerCase()
             const matches = data.objects
                 .map(o => ({ o, name: nameOf(data.layer, o) }))
-                .filter(({ name }) => q && name.toLowerCase().includes(q))
-                .slice(0, 30)
+                .filter(({ name }) => q ? name.toLowerCase().includes(q) : layerId === NATIONS)
+                .sort((a, b) => a.name.localeCompare(b.name))
+                .slice(0, q ? 30 : undefined)
             results.replaceChildren(...matches.map(({ o, name }) =>
-                button(name + (o.properties.hidden ? ' (hidden)' : '') + (o.geometry ? '' : ' (no shape)'), () => form(layerId, o.id), 'result')))
+                button(name + (o.properties.hidden ? ' (hidden)' : ''), () => form(layerId, o.id), 'result')))
         }
         search.addEventListener('input', list)
+        list()
 
         const current = await draftFor(layerId)
         show('Edit',
             el('label', {}, ['Layer ', select]),
-            el('p', { class: 'muted' }, 'Click something on the map, or find it here, to change it. Hidden things are listed too.'),
+            el('p', { class: 'muted' }, layerId === NATIONS
+                ? 'Pick a nation to change it. Hidden ones are listed too.'
+                : 'Click something on the map, or find it here, to change it. Hidden things are listed too.'),
             search, results,
-            el('div', { class: 'row' }, [
-                'New: ',
-                ...(['Point', 'LineString', 'Polygon'] as const).map(kind =>
-                    button({ Point: 'point', LineString: 'line', Polygon: 'area' }[kind], () => form(layerId, null, kind))),
-                button('entry without a shape', () => form(layerId, null, null)),
-            ]),
+            el('div', { class: 'row' }, layerId === NATIONS
+                ? [button('New nation', () => form(layerId, null, null))]
+                : ['New: ', ...(['Point', 'LineString', 'Polygon'] as const).map(kind =>
+                    button({ Point: 'point', LineString: 'line', Polygon: 'area' }[kind], () => form(layerId, null, kind)))]),
             current && current.ops.length > 0 && el('p', {}, [
                 `Your change request has ${current.ops.length} change${current.ops.length === 1 ? '' : 's'}. `,
                 button('Review and submit it', draftView, 'link'),
@@ -203,7 +208,12 @@ export function createEditor(map: L.Map, layers: MapLayer[], index: ObjectIndex)
             const render = () => chosen.replaceChildren(...ids.map((linkedId, i) => {
                 const remove = button('×', () => { ids.splice(i, 1); render() }, 'link')
                 remove.title = 'Remove'
-                return el('span', { class: 'chip' }, [names.format(field, linkedId), remove])
+                // The name opens what it names, like a nation, in its own layer.
+                const layerId = layers.find(l => l.objects.some(o => o.object.id === linkedId))?.layer.id
+                const name = names.format(field, linkedId)
+                const open = layerId && button(name, () => form(layerId, linkedId), 'link name')
+                if (open) open.title = `Change ${name}`
+                return el('span', { class: 'chip' }, [open || name, remove])
             }))
             render()
 
@@ -365,7 +375,7 @@ export function createEditor(map: L.Map, layers: MapLayer[], index: ObjectIndex)
             })
         }
 
-        show(original ? `Change ${nameOf(layer, original)}` : `New ${shapeKind ? { Point: 'point', LineString: 'line', Polygon: 'area' }[shapeKind] : 'entry'}`,
+        show(original ? `Change ${nameOf(layer, original)}` : `New ${shapeKind ? { Point: 'point', LineString: 'line', Polygon: 'area' }[shapeKind] : 'nation'}`,
             el('p', { class: 'muted' }, `In ${layer.name}`),
             ...inputs.map(i => i.node),
             el('label', { class: 'check' }, [hidden, ' Hidden from the map']),

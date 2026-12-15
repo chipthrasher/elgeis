@@ -11,7 +11,7 @@ export const SITE = 'http://map.test'
 export async function testApp(options: AppOptions = {}) {
     const db = await testDb()
     const layers = testRepo()
-    await db.insertInto('layer').values({ id: 'political' }).execute()
+    await db.insertInto('layer').values([{ id: 'nations' }, { id: 'political' }]).execute()
     const mail: { to: string, text: string }[] = []
     const auth = createAuth(db, {
         siteUrl: SITE,

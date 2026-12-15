@@ -59,7 +59,7 @@ if (import.meta.main) {
     await migrateToLatest(db)
 
     const hidden = await db.selectFrom('layer').select('id').where(eb => eb.or([eb('hidden', '=', true), eb('pending', '=', true)])).execute()
-    const repo = new LayersRepo(env.LAYERS_REPO!, env.LAYERS_BUILD!, env.LAYERS_REMOTE!, new Set(hidden.map(l => l.id)))
+    const repo = new LayersRepo(env.LAYERS_REPO!, env.LAYERS_BUILD!, env.LAYERS_REMOTE!, new Set(hidden.map(l => l.id)), env.LAYERS_BRANCH || undefined)
     // Pending layers, and banned accounts', too, which needs to know which are official.
     await hideLayers(db, repo)
     const sendMail = createMailer(env.SMTP_URL!, env.MAIL_FROM!)

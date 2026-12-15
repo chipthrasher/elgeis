@@ -410,6 +410,12 @@ a {
   color: var(--col-light);
 }
 
+.panel .chip .name {
+  padding: 0;
+  text-decoration: underline;
+  color: inherit;
+}
+
 .panel .chip .link:hover {
   color: var(--col-lightest);
   background: var(--col-darker);
