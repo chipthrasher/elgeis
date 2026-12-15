@@ -1,6 +1,7 @@
 // "Export image" (top-left, under the zoom buttons): saves the whole map as a
 // PNG, as it's shown now (the layers turned on, their order, highlights, and
-// so on) and at the zoom it's at, so the image looks like the screen. Only
+// so on) and at the zoom it's at, so the image looks like the screen, only
+// sharper (see SCALE). Only
 // the view is ever drawn, so it pans across the map a screenful at a time,
 // snapping each, and writes them into one image, a band of rows at a time.
 
@@ -13,6 +14,8 @@ import { pngWriter } from './png.ts'
 const MARGIN = 32
 // How far a line can stick out of its shape, in pixels: half the widest line.
 const LINE_ROOM = 16
+// Pixels in the image for each on screen, so it's sharp when zoomed in.
+const SCALE = 2
 // Most a band of rows may hold, in pixels, as it's kept in memory whole.
 const BAND_PIXELS = 2 ** 25
 
@@ -45,8 +48,9 @@ async function exportImage(map: L.Map) {
     if (!bounds.isValid()) return
     const min = map.project(bounds.getNorthWest(), zoom).floor().subtract([MARGIN, MARGIN])
     const max = map.project(bounds.getSouthEast(), zoom).ceil().add([MARGIN, MARGIN])
-    const width = max.x - min.x, height = max.y - min.y
-    const bandHeight = Math.max(1, Math.min(view.y, Math.floor(BAND_PIXELS / width)))
+    // The image's size. Everything else is in pixels on screen.
+    const width = (max.x - min.x) * SCALE, height = (max.y - min.y) * SCALE
+    const bandHeight = Math.max(1, Math.min(view.y, Math.floor(BAND_PIXELS / width / SCALE)))
 
     // Covers the map while it jumps about, and says how far along it is.
     let cancelled = false
@@ -59,15 +63,18 @@ async function exportImage(map: L.Map) {
     // The hatching of disputed areas is defined outside the map (see colorObjects).
     const patterns = document.querySelector('svg.patterns')
     const background = getComputedStyle(document.body).backgroundColor
-    // Snaps the map as it's shown now. The background images are drawn as
-    // they are: snapping them is slow, and big ones often come out blank.
-    async function snap() {
-        const box = container.getBoundingClientRect()
-        const canvas = el('canvas', { width: String(view.x), height: String(view.y) })
+    // Snaps the map's top `rows` rows as they're shown now. The background
+    // images are drawn as they are: snapping them is slow, and big ones often
+    // come out blank.
+    async function snap(rows: number) {
+        const { left, top } = container.getBoundingClientRect()
+        const box = new DOMRect(left, top, view.x, rows)
+        const canvas = el('canvas', { width: String(view.x * SCALE), height: String(rows * SCALE) })
         const context = canvas.getContext('2d')!
+        context.scale(SCALE, SCALE)
         // The map is see-through; what shows through it is the page's.
         context.fillStyle = background
-        context.fillRect(0, 0, view.x, view.y)
+        context.fillRect(0, 0, view.x, rows)
         for (const image of container.querySelectorAll<HTMLImageElement>('.leaflet-tile-pane img')) {
             if (!image.naturalWidth) continue
             const at = image.getBoundingClientRect()
@@ -76,7 +83,7 @@ async function exportImage(map: L.Map) {
         }
         context.globalAlpha = 1
         context.drawImage(await domToCanvas(container, {
-            width: view.x, height: view.y,
+            width: view.x, height: rows, scale: SCALE,
             // Leaves out the controls and background, and, to save time,
             // what's out of the shot. Labels stick out of their markers, and
             // lines out of their shapes, so they count if any of them is in.
@@ -87,18 +94,18 @@ async function exportImage(map: L.Map) {
                 if (copy) copy.style.cssText = 'position: absolute; width: 0; height: 0'
                 if (copy) (clone as Element).prepend(copy)
             },
-        }), 0, 0)
-        return context.getImageData(0, 0, view.x, view.y).data
+        }), 0, 0, view.x, rows)
+        return context.getImageData(0, 0, view.x * SCALE, rows * SCALE).data
     }
 
     try {
         const png = pngWriter(width, height)
-        const across = Math.ceil(width / view.x), total = across * Math.ceil(height / bandHeight)
+        const across = Math.ceil((max.x - min.x) / view.x), total = across * Math.ceil((max.y - min.y) / bandHeight)
         let done = 0
         /* eslint-disable no-await-in-loop -- the map can only show one screenful at a time */
         for (let top = min.y; top < max.y; top += bandHeight) {
             const rows = Math.min(bandHeight, max.y - top)
-            const band = new Uint8ClampedArray(width * rows * 4)
+            const band = new Uint8ClampedArray(width * rows * SCALE * 4)
             for (let left = min.x; left < max.x; left += view.x) {
                 if (cancelled) return
                 status.textContent = `Exporting… ${Math.floor(100 * done++ / total)}%`
@@ -107,15 +114,15 @@ async function exportImage(map: L.Map) {
                 await drawn(map)
                 // Where it landed, in case the map wouldn't pan that far.
                 const { x, y } = corner()
-                const shot = await snap()
-                copyInto(band, width, rows, shot, view.x, view.y, x - min.x, y - top)
+                const shot = await snap(rows)
+                copyInto(band, width, rows * SCALE, shot, view.x * SCALE, rows * SCALE, (x - min.x) * SCALE, (y - top) * SCALE)
             }
             await png.add(band)
         }
         /* eslint-enable no-await-in-loop */
         status.textContent = 'Saving…'
         const url = URL.createObjectURL(await png.finish())
-        el('a', { href: url, download: `elgeis-map-zoom${zoom}.png` }).click()
+        el('a', { href: url, download: `elgeis-map-zoom${zoom}@${SCALE}x.png` }).click()
         setTimeout(() => URL.revokeObjectURL(url), 60_000)
     } finally {
         map.setView(home, zoom, { animate: false })

@@ -118,7 +118,7 @@ Done. The Sheet was imported once (portals and highway lines into the Nether lay
 
 ## Export
 
-- **"Export image" saves the whole map as a PNG, made in the browser.** It's the map as shown, at the zoom it's at, so the image looks like the screen. Only the view is ever drawn, so it pans across the map a screenful at a time and stitches the shots together. It writes the PNG a band of rows at a time, so it works at every zoom, even where the image (44,000 pixels a side at zoom 2) is bigger than any canvas a browser will make.
+- **"Export image" saves the whole map as a PNG, made in the browser.** It's the map as shown, at the zoom it's at, so the image looks like the screen, at twice its resolution. Only the view is ever drawn, so it pans across the map a screenful at a time and stitches the shots together. It writes the PNG a band of rows at a time, so it works at every zoom, even where the image (88,000 pixels a side at zoom 2) is bigger than any canvas a browser will make.
 
 ## Random future ideas
 
