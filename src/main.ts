@@ -4,6 +4,7 @@ import { createAccount, getUser, linkButton } from './account.ts'
 import { api } from './api.ts'
 import { createCommunity } from './community.ts'
 import { createEditor } from './editor.ts'
+import { addExportButton } from './export.ts'
 import { createLayerControl, type Toggle } from './layer-control.ts'
 import { emailSettings } from './notifications.ts'
 import { createMap } from './map.ts'
@@ -37,6 +38,7 @@ async function main() {
     const layers = [...built, ...pending.filter(p => !built.some(l => l.layer.id === p.layer.id))]
     const { map, dynmap } = createMap()
     addPanes(map, layers.map(l => l.layer.id))
+    addExportButton(map)
 
     // Everything that can be shown or hidden: each map layer, plus the dynmap
     // image beneath them. Official layers are listed in the layers control by

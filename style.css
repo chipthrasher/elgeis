@@ -1320,3 +1320,21 @@ dialog.browse .browse-row > button {
     filter: invert(1);
   }
 }
+
+/* Covers the page while the map is exported (see export.ts) */
+.exporting {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--col-darkest);
+}
+
+/* The export button (see export.ts): a word, so as wide as it needs */
+.leaflet-bar a.export {
+  width: auto;
+  padding: 0 0.5rem;
+  font-size: 0.8rem;
+}
