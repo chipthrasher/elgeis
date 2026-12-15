@@ -64,7 +64,7 @@ export class ObjectIndex {
     // its own, which overrides them. A polygon claimed by several nations gets
     // several colors. The Nether Highway stays white.
     colors(o: MapObject): string[] {
-        if (o.layer.dimension === 'nether') return []
+        if (o.layer.id === 'nether') return []
         const colorsOf = (m: MapObject) => valuesOf(m.layer, m.object, 'color')
         const own = colorsOf(o)
         if (own.length) return own
