@@ -9,8 +9,10 @@ import { domToCanvas } from 'modern-screenshot'
 import { el } from './dom.ts'
 import { pngWriter } from './png.ts'
 
-// Room past the outermost things drawn, for dots and labels that stick out.
-const MARGIN = 32 // px
+// Room around the map, in pixels.
+const MARGIN = 32
+// How far a line can stick out of its shape, in pixels: half the widest line.
+const LINE_ROOM = 16
 // Most a band of rows may hold, in pixels, as it's kept in memory whole.
 const BAND_PIXELS = 2 ** 25
 
@@ -31,12 +33,15 @@ async function exportImage(map: L.Map) {
     // The map's top-left corner, in pixels at this zoom.
     const corner = () => map.containerPointToLayerPoint([0, 0]).add(map.getPixelOrigin())
 
-    // Everything drawn, in pixels at this zoom.
+    // Everything drawn, in pixels at this zoom: shapes and images by where
+    // they are, and dots and labels by what they cover, as labels stick out
+    // of their markers.
     const bounds = L.latLngBounds([])
-    map.eachLayer(l => {
-        if (l instanceof L.Marker) bounds.extend(l.getLatLng())
-        else if (l instanceof L.Polyline || l instanceof L.ImageOverlay) bounds.extend(l.getBounds())
-    })
+    map.eachLayer(l => { if (l instanceof L.Polyline || l instanceof L.ImageOverlay) bounds.extend(l.getBounds()) })
+    for (const e of container.querySelectorAll('.leaflet-marker-icon, .leaflet-marker-icon *')) {
+        const r = e.getBoundingClientRect(), box = container.getBoundingClientRect()
+        if (r.width) bounds.extend(L.latLngBounds(map.containerPointToLatLng([r.left - box.left, r.top - box.top]), map.containerPointToLatLng([r.right - box.left, r.bottom - box.top])))
+    }
     if (!bounds.isValid()) return
     const min = map.project(bounds.getNorthWest(), zoom).floor().subtract([MARGIN, MARGIN])
     const max = map.project(bounds.getSouthEast(), zoom).ceil().add([MARGIN, MARGIN])
@@ -72,9 +77,11 @@ async function exportImage(map: L.Map) {
         context.globalAlpha = 1
         context.drawImage(await domToCanvas(container, {
             width: view.x, height: view.y,
-            // Leaves out the controls and background, and, to save time, what's out of the shot.
+            // Leaves out the controls and background, and, to save time,
+            // what's out of the shot. Labels stick out of their markers, and
+            // lines out of their shapes, so they count if any of them is in.
             filter: node => !(node instanceof Element && (node.matches('.leaflet-control-container, .crosshair, .leaflet-tile-pane')
-                || node.matches('path, .leaflet-marker-icon') && !overlaps(node.getBoundingClientRect(), box))),
+                || node.matches('path, .leaflet-marker-icon') && ![node, ...node.querySelectorAll('*')].some(e => overlaps(e.getBoundingClientRect(), box, LINE_ROOM)))),
             onCloneNode: clone => {
                 const copy = patterns?.cloneNode(true) as SVGSVGElement | undefined
                 if (copy) copy.style.cssText = 'position: absolute; width: 0; height: 0'
@@ -138,7 +145,9 @@ function copyInto(band: Uint8ClampedArray, bandWidth: number, bandRows: number,
     }
 }
 
-const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+// Whether two boxes overlap, or come within `room` of it.
+const overlaps = (a: DOMRect, b: DOMRect, room = 0) =>
+    a.left < b.right + room && b.left < a.right + room && a.top < b.bottom + room && b.top < a.bottom + room
 
 // How see-through an element is, all told, within `outer`.
 function opacity(element: Element, outer: Element) {
