@@ -16,11 +16,28 @@ test('the repo is cloned from the remote into an empty folder once, then built',
     assert.deepEqual(subjects(dir), ['From the remote'])
     assert.equal(git(dir, 'remote', 'get-url', 'origin').trim(), remote)
 
-    // A second start leaves the repo alone, even if the remote is gone.
+    // A second start doesn't clone again, and the remote has nothing new.
     new LayersRepo(dir, build, path.join(tmp, 'missing'))
     assert.deepEqual(subjects(dir), ['From the remote'])
 
     assert.throws(() => new LayersRepo(path.join(tmp, 'other'), build, path.join(tmp, 'missing')), /Command failed: git/)
+})
+
+test("a start pulls in the remote's commits first, so a fix there takes", () => {
+    const { tmp, dir, build, remote } = testRepo()
+    // A local commit that doesn't build, as if the site's rules changed under it.
+    fs.writeFileSync(path.join(dir, 'political', 'pol_b.json'), formatJson({ ...POLYGON, id: 'pol_b', properties: { entities: ['ent_zzz'] } }))
+    git(dir, 'add', '--all')
+    git(dir, '-c', 'user.name=A', '-c', 'user.email=a@example.com', 'commit', '--quiet', '--message=Broken')
+    assert.throws(() => new LayersRepo(dir, build, path.join(tmp, 'missing')), /Lists missing entity "ent_zzz"/)
+
+    // The remote gains the nation it lists.
+    fs.writeFileSync(path.join(remote, 'nations', 'ent_zzz.json'), formatJson({ ...NATION, id: 'ent_zzz', properties: { name: 'Zed' } }))
+    git(remote, 'add', '--all')
+    git(remote, '-c', 'user.name=B', '-c', 'user.email=b@example.com', 'commit', '--quiet', '--message=Add Zed')
+    const repo = new LayersRepo(dir, build, remote)
+    assert.deepEqual(subjects(dir), ['Broken', 'Add Zed', 'From the remote'])
+    assert.deepEqual(repo.data[0].objects.map(o => o.id).sort(), ['ent_a', 'ent_zzz'])
 })
 
 test('a branch of the remote is followed, also by a repo cloned before', () => {

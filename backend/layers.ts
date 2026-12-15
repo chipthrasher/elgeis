@@ -5,7 +5,7 @@
 // of the remote (LAYERS_REMOTE), on its default branch or LAYERS_BRANCH. Each approved change request becomes one
 // commit, which is built and then pushed back to the remote. Commits made to
 // the remote some other way (by hand, or a merged pull request) are pulled in
-// by sync().
+// by sync(), at startup and every few minutes.
 
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -54,6 +54,14 @@ export class LayersRepo {
         this.dir = dir
         this.buildDir = buildDir
         this.hidden = hidden
+        // Pull before the first build, so a fix made on the remote, like data
+        // reshaped for a new version of the site, is in place when it starts.
+        // If the remote's commits don't build, it starts on what it has.
+        try {
+            this.sync()
+        } catch (e) {
+            console.error((e as Error).message)
+        }
         this.data = this.build()
     }
 
