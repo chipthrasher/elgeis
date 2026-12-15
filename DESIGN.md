@@ -116,7 +116,11 @@ The whole site runs with Docker Compose, like most self-hosted software. `docker
 
 Done. The Sheet was imported once (portals and highway lines into the Nether layer, nations into political-layer entities, computed connectors as stored LineStrings, `Hide` rows as hidden objects), and then retired along with `cache.sh` and the import script. The political polygons were traced once from the map's Paint.NET file (the import scripts are in git history). The layer data, now in its own repo, is the only source of map data.
 
+## Export
+
+- **"Export image" saves the whole map as a PNG, made in the browser.** It's the map as shown, at the zoom it's at, so the image looks like the screen. Only the view is ever drawn, so it pans across the map a screenful at a time and stitches the shots together. It writes the PNG a band of rows at a time, so it works at every zoom, even where the image (44,000 pixels a side at zoom 2) is bigger than any canvas a browser will make.
+
 ## Random future ideas
 
-Not roadmapped yet. A thing that lets you take a screenshot of the entire map area (but does the work entirely in the browser).
+Not roadmapped yet.
 More granular control over opacity of layers.

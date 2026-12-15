@@ -1314,3 +1314,14 @@ dialog.browse .browse-row > button {
     filter: invert(1);
   }
 }
+
+/* Covers the page while the map is exported (see export.ts) */
+.exporting {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--col-darkest);
+}

@@ -1,0 +1,148 @@
+// "Export image" (top-left, under the zoom buttons): saves the whole map as a
+// PNG, as it's shown now (the layers turned on, their order, highlights, and
+// so on) and at the zoom it's at, so the image looks like the screen. Only
+// the view is ever drawn, so it pans across the map a screenful at a time,
+// snapping each, and writes them into one image, a band of rows at a time.
+
+import L from 'leaflet'
+import { domToCanvas } from 'modern-screenshot'
+import { el } from './dom.ts'
+import { pngWriter } from './png.ts'
+
+// Room past the outermost things drawn, for dots and labels that stick out.
+const MARGIN = 32 // px
+// Most a band of rows may hold, in pixels, as it's kept in memory whole.
+const BAND_PIXELS = 2 ** 25
+
+export function addExportButton(map: L.Map) {
+    const button = el('a', { href: '#', role: 'button', title: 'Export image', 'aria-label': 'Export image' }, '⤓')
+    L.DomEvent.disableClickPropagation(button)
+    button.addEventListener('click', e => {
+        e.preventDefault()
+        exportImage(map).catch(error => alert(`Couldn't export the map: ${(error as Error).message}`))
+    })
+    const Export = L.Control.extend({ onAdd: () => el('div', { class: 'leaflet-bar' }, button) })
+    new Export({ position: 'topleft' }).addTo(map)
+}
+
+async function exportImage(map: L.Map) {
+    const zoom = map.getZoom(), view = map.getSize(), home = map.getCenter()
+    const container = map.getContainer()
+    // The map's top-left corner, in pixels at this zoom.
+    const corner = () => map.containerPointToLayerPoint([0, 0]).add(map.getPixelOrigin())
+
+    // Everything drawn, in pixels at this zoom.
+    const bounds = L.latLngBounds([])
+    map.eachLayer(l => {
+        if (l instanceof L.Marker) bounds.extend(l.getLatLng())
+        else if (l instanceof L.Polyline || l instanceof L.ImageOverlay) bounds.extend(l.getBounds())
+    })
+    if (!bounds.isValid()) return
+    const min = map.project(bounds.getNorthWest(), zoom).floor().subtract([MARGIN, MARGIN])
+    const max = map.project(bounds.getSouthEast(), zoom).ceil().add([MARGIN, MARGIN])
+    const width = max.x - min.x, height = max.y - min.y
+    const bandHeight = Math.max(1, Math.min(view.y, Math.floor(BAND_PIXELS / width)))
+
+    // Covers the map while it jumps about, and says how far along it is.
+    let cancelled = false
+    const status = el('p', {}, 'Exporting…')
+    const cancel = el('button', { type: 'button' }, 'Cancel')
+    cancel.addEventListener('click', () => { cancelled = true })
+    const cover = el('div', { class: 'exporting' }, el('div', { class: 'panel' }, [status, cancel]))
+    document.body.append(cover)
+
+    // The hatching of disputed areas is defined outside the map (see colorObjects).
+    const patterns = document.querySelector('svg.patterns')
+    const background = getComputedStyle(document.body).backgroundColor
+    // Snaps the map as it's shown now. The background images are drawn as
+    // they are: snapping them is slow, and big ones often come out blank.
+    async function snap() {
+        const box = container.getBoundingClientRect()
+        const canvas = el('canvas', { width: String(view.x), height: String(view.y) })
+        const context = canvas.getContext('2d')!
+        // The map is see-through; what shows through it is the page's.
+        context.fillStyle = background
+        context.fillRect(0, 0, view.x, view.y)
+        for (const image of container.querySelectorAll<HTMLImageElement>('.leaflet-tile-pane img')) {
+            if (!image.naturalWidth) continue
+            const at = image.getBoundingClientRect()
+            context.globalAlpha = opacity(image, container)
+            context.drawImage(image, at.left - box.left, at.top - box.top, at.width, at.height)
+        }
+        context.globalAlpha = 1
+        context.drawImage(await domToCanvas(container, {
+            width: view.x, height: view.y,
+            // Leaves out the controls and background, and, to save time, what's out of the shot.
+            filter: node => !(node instanceof Element && (node.matches('.leaflet-control-container, .crosshair, .leaflet-tile-pane')
+                || node.matches('path, .leaflet-marker-icon') && !overlaps(node.getBoundingClientRect(), box))),
+            onCloneNode: clone => {
+                const copy = patterns?.cloneNode(true) as SVGSVGElement | undefined
+                if (copy) copy.style.cssText = 'position: absolute; width: 0; height: 0'
+                if (copy) (clone as Element).prepend(copy)
+            },
+        }), 0, 0)
+        return context.getImageData(0, 0, view.x, view.y).data
+    }
+
+    try {
+        const png = pngWriter(width, height)
+        const across = Math.ceil(width / view.x), total = across * Math.ceil(height / bandHeight)
+        let done = 0
+        /* eslint-disable no-await-in-loop -- the map can only show one screenful at a time */
+        for (let top = min.y; top < max.y; top += bandHeight) {
+            const rows = Math.min(bandHeight, max.y - top)
+            const band = new Uint8ClampedArray(width * rows * 4)
+            for (let left = min.x; left < max.x; left += view.x) {
+                if (cancelled) return
+                status.textContent = `Exporting… ${Math.floor(100 * done++ / total)}%`
+                // Put (left, top) at the top-left corner, in whole pixels.
+                map.panBy(L.point(left, top).subtract(corner()), { animate: false })
+                await drawn(map)
+                // Where it landed, in case the map wouldn't pan that far.
+                const { x, y } = corner()
+                const shot = await snap()
+                copyInto(band, width, rows, shot, view.x, view.y, x - min.x, y - top)
+            }
+            await png.add(band)
+        }
+        /* eslint-enable no-await-in-loop */
+        status.textContent = 'Saving…'
+        const url = URL.createObjectURL(await png.finish())
+        el('a', { href: url, download: `elgeis-map-zoom${zoom}.png` }).click()
+        setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    } finally {
+        map.setView(home, zoom, { animate: false })
+        cover.remove()
+    }
+}
+
+// Waits for the map to finish drawing where it's just been moved to.
+async function drawn(map: L.Map) {
+    const loading: Promise<unknown>[] = []
+    map.eachLayer(l => { if (l instanceof L.GridLayer && l.isLoading()) loading.push(new Promise(r => l.once('load', r))) })
+    await Promise.all(loading)
+    // New tiles fade in, over 200ms.
+    if (loading.length) await new Promise(r => setTimeout(r, 250))
+    await new Promise(requestAnimationFrame)
+    await new Promise(requestAnimationFrame)
+}
+
+// Copies a shot into the band, with the shot's top-left at (x, y) in the band.
+function copyInto(band: Uint8ClampedArray, bandWidth: number, bandRows: number,
+    shot: Uint8ClampedArray, shotWidth: number, shotHeight: number, x: number, y: number) {
+    const x0 = Math.max(x, 0), x1 = Math.min(bandWidth, x + shotWidth)
+    if (x1 <= x0) return
+    for (let row = Math.max(0, y); row < Math.min(bandRows, y + shotHeight); row++) {
+        const source = ((row - y) * shotWidth + (x0 - x)) * 4
+        band.set(shot.subarray(source, source + (x1 - x0) * 4), (row * bandWidth + x0) * 4)
+    }
+}
+
+const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+
+// How see-through an element is, all told, within `outer`.
+function opacity(element: Element, outer: Element) {
+    let total = 1
+    for (let e: Element | null = element; e && e !== outer; e = e.parentElement) total *= Number(getComputedStyle(e).opacity)
+    return total
+}
