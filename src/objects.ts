@@ -62,8 +62,9 @@ export class ObjectIndex {
     // else its layer's default color. So a community layer's area is its own
     // Color, and a political area its nations' colors unless it has a Color of
     // its own, which overrides them. A polygon claimed by several nations gets
-    // several colors.
+    // several colors. The Nether Highway stays white.
     colors(o: MapObject): string[] {
+        if (o.layer.dimension === 'nether') return []
         const colorsOf = (m: MapObject) => valuesOf(m.layer, m.object, 'color')
         const own = colorsOf(o)
         if (own.length) return own
