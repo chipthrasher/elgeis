@@ -1,8 +1,9 @@
 // Names drawn inside polygons. Each name sits at the point deepest inside its
 // polygon, wrapped onto several lines if need be, at the largest font size
 // (between --label-font-max and --label-font-min in style.css) that fits in
-// the polygon without overlapping another name. Roomier polygons pick first,
-// and names that fit at no size are hidden.
+// the polygon and on screen without overlapping another name. Roomier
+// polygons pick first, and names that fit at no size are hidden. Refits
+// whenever the map moves.
 
 import L from 'leaflet'
 import polylabel from 'polylabel'
@@ -56,6 +57,7 @@ export function addLabels(map: L.Map, objects: MapObject[], labelOf: (o: MapObje
         const css = getComputedStyle(document.documentElement)
         const max = parseFloat(css.getPropertyValue('--label-font-max'))
         const min = parseFloat(css.getPropertyValue('--label-font-min'))
+        const screen = map.getPixelBounds()
         const placed: L.Bounds[] = []
         for (const { span, latLng, room } of labels) {
             // Labels in hidden layers aren't in the page and can't be measured.
@@ -70,13 +72,13 @@ export function addLabels(map: L.Map, objects: MapObject[], labelOf: (o: MapObje
                 const half = L.point(span.offsetWidth + GAP, span.offsetHeight + GAP).divideBy(2)
                 const b = L.bounds(center.subtract(half), center.add(half))
                 // scrollWidth is past the width when a word is too long to wrap.
-                if (span.scrollWidth <= width && span.offsetHeight <= width && !placed.some(p => p.overlaps(b))) box = b
+                if (span.scrollWidth <= width && span.offsetHeight <= width && screen.contains(b) && !placed.some(p => p.overlaps(b))) box = b
             }
             span.classList.toggle('crowded', !box)
             if (box) placed.push(box)
         }
     }
-    map.on('zoomend overlayadd overlayremove', fit)
+    map.on('moveend overlayadd overlayremove', fit)
     fit()
-    return () => { map.off('zoomend overlayadd overlayremove', fit) }
+    return () => { map.off('moveend overlayadd overlayremove', fit) }
 }
