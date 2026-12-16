@@ -42,6 +42,10 @@
   --font-serif: "Fraunces", serif;
   --font-sans: "Roboto", sans-serif;
   --font-mono: "Roboto Mono", monospace;
+
+  /* Polygon names shrink from the max to the min to fit; in px. */
+  --label-font-max: 15px;
+  --label-font-min: 9px;
 }
 
 html {
@@ -972,10 +976,13 @@ path.editing {
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  white-space: nowrap;
+  /* Wraps at the max-width labels.ts sets, not the tiny icon's. */
+  width: max-content;
+  text-align: center;
+  text-wrap: balance;
+  line-height: 1.1;
   font-family: var(--font-serif);
   font-weight: 500;
-  font-size: 0.9rem;
   color: var(--col-lightest);
   text-shadow: 0 0 3px rgba(0, 0, 0, 0.7), 0 0 6px rgba(0, 0, 0, 0.4);
   pointer-events: none;

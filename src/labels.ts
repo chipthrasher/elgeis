@@ -1,6 +1,8 @@
 // Names drawn inside polygons. Each name sits at the point deepest inside its
-// polygon. Names that would overlap are hidden, with roomier polygons getting
-// first pick, so small polygons get their names when nothing's in the way.
+// polygon, wrapped onto several lines if need be, at the largest font size
+// (between --label-font-max and --label-font-min in style.css) that fits in
+// the polygon without overlapping another name. Roomier polygons pick first,
+// and names that fit at no size are hidden.
 
 import L from 'leaflet'
 import polylabel from 'polylabel'
@@ -12,7 +14,7 @@ import { toLatLng } from './map.ts'
 interface Label {
     span: HTMLElement
     latLng: L.LatLng
-    // Radius of the largest circle inside the polygon, used as priority.
+    // Radius of the largest circle inside the polygon, in blocks.
     room: number
 }
 
@@ -51,16 +53,27 @@ export function addLabels(map: L.Map, objects: MapObject[], labelOf: (o: MapObje
 
     function fit() {
         const zoom = map.getZoom()
+        const css = getComputedStyle(document.documentElement)
+        const max = parseFloat(css.getPropertyValue('--label-font-max'))
+        const min = parseFloat(css.getPropertyValue('--label-font-min'))
         const placed: L.Bounds[] = []
-        for (const { span, latLng } of labels) {
-            // Labels in hidden layers aren't in the page and measure 0.
-            const size = L.point(span.offsetWidth + GAP, span.offsetHeight + GAP)
-            if (size.x === GAP) continue
+        for (const { span, latLng, room } of labels) {
+            // Labels in hidden layers aren't in the page and can't be measured.
+            if (!span.offsetParent) continue
             const center = map.project(latLng, zoom)
-            const box = L.bounds(center.subtract(size.divideBy(2)), center.add(size.divideBy(2)))
-            const crowded = placed.some(b => b.overlaps(box))
-            span.classList.toggle('crowded', crowded)
-            if (!crowded) placed.push(box)
+            // A name fits in the square around the polygon's largest circle.
+            const width = 2 * room * map.getZoomScale(zoom, 0)
+            span.style.maxWidth = `${width}px`
+            let box: L.Bounds | undefined
+            for (let size = max; size >= min && !box; size--) {
+                span.style.fontSize = `${size}px`
+                const half = L.point(span.offsetWidth + GAP, span.offsetHeight + GAP).divideBy(2)
+                const b = L.bounds(center.subtract(half), center.add(half))
+                // scrollWidth is past the width when a word is too long to wrap.
+                if (span.scrollWidth <= width && span.offsetHeight <= width && !placed.some(p => p.overlaps(b))) box = b
+            }
+            span.classList.toggle('crowded', !box)
+            if (box) placed.push(box)
         }
     }
     map.on('zoomend overlayadd overlayremove', fit)
