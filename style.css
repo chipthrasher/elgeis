@@ -989,6 +989,16 @@ path.editing {
   opacity: 0.3;
 }
 
+/* Lines of layers that don't take hover on them let the mouse through,
+   except while the editor is picking something to change (see layers.ts). */
+.leaflet-pane > svg path.leaflet-interactive.edit-only {
+  pointer-events: none;
+}
+
+body.picking .leaflet-pane > svg path.leaflet-interactive.edit-only {
+  pointer-events: auto;
+}
+
 /* Clicking an object focuses it; don't draw the browser's focus box. */
 .leaflet-interactive:focus {
   outline: none;

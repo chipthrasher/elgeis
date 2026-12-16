@@ -42,7 +42,13 @@ export function createEditor(map: L.Map, layers: MapLayer[], index: ObjectIndex)
     const nameOf = (layer: Layer, o: LayerObject) => names.describe(layer, o) || o.id
     let draft: Draft | null = null
     // The layer whose objects open in the editor when clicked on the map.
+    // While set, every line takes clicks, even where its layer's lines
+    // usually let the mouse through (see layers.ts).
     let picking: string | null = null
+    const setPicking = (layerId: string | null) => {
+        picking = layerId
+        document.body.classList.toggle('picking', !!layerId)
+    }
     // Whether a shape is being drawn or edited, when clicks belong to it.
     let drawing = false
     // Undoes what the current view put on the map.
@@ -66,7 +72,7 @@ export function createEditor(map: L.Map, layers: MapLayer[], index: ObjectIndex)
         cleanup = null
         undrawDraft?.()
         undrawDraft = null
-        picking = null
+        setPicking(null)
         panel.replaceChildren(
             el('div', { class: 'panel-head' }, [el('h2', {}, title), button('×', close, 'link close')]),
             ...children.filter((c): c is Node | string => !!c),
@@ -82,7 +88,7 @@ export function createEditor(map: L.Map, layers: MapLayer[], index: ObjectIndex)
         cleanup = null
         undrawDraft?.()
         undrawDraft = null
-        picking = null
+        setPicking(null)
         panel.classList.add('hidden')
     }
 
@@ -188,7 +194,7 @@ export function createEditor(map: L.Map, layers: MapLayer[], index: ObjectIndex)
                 button('Layer settings', () => settings(layerId), 'link'),
             ]),
         )
-        picking = layerId
+        setPicking(layerId)
         drawDraft()
         search.focus()
     }
