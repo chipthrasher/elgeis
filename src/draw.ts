@@ -2,7 +2,8 @@
 // points, lines, and polygons with holes and several parts. New vertices snap
 // to the vertices of what's already drawn, so neighboring borders line up.
 // While drawing a line or area, Backspace or Ctrl+Z (Cmd+Z) takes back the
-// last corner.
+// last corner. Clicking or dragging a vertex picks it, so its coordinates
+// can be typed in.
 
 import L from 'leaflet'
 import type { LineString, MultiLineString, MultiPolygon, Polygon as GeoPolygon } from 'geojson'
@@ -15,6 +16,10 @@ import { toLatLng } from './map.ts'
 
 export type ShapeKind = 'Point' | 'LineString' | 'Polygon'
 type Editable = L.Marker | L.Polyline<LineString | MultiLineString | GeoPolygon | MultiPolygon>
+// Leaflet's latlngs nest as deep as the shape does; Geoman's vertex markers nest the same way.
+type Nested<T> = T | Nested<T>[]
+const dig = <T>(nested: Nested<T>[], path: number[]) =>
+    path.reduce<Nested<T> | undefined>((a, i) => Array.isArray(a) ? a[i] : undefined, nested) as T | undefined
 
 // Only what's opted in is editable or snapped to: the drawn objects (see
 // layers.ts) and the shape being edited, not labels or the dynmap image.
@@ -28,6 +33,10 @@ export interface ShapeEditor {
     geometry(): Geometry | null
     // Draw a polygon to cut out of the one being edited, or to add as another part.
     addRing(as: 'hole' | 'part'): void
+    // Where the picked vertex is: a point's own position, or the line or
+    // area's vertex last clicked or dragged. Null if none is picked.
+    picked(): Position | null
+    movePicked(position: Position): void
     stop(): void
 }
 
@@ -38,12 +47,26 @@ export function editShape(map: L.Map, kind: ShapeKind, initial: Geometry | null,
     const openRing = (ring: Position[]) => ring.slice(0, -1).map(toLL)
 
     let shape: Editable | null = null
+    // The picked vertex of a line or area, as a path into its latlngs.
+    let picked: number[] | null = null
+    const pickedMarker = () => picked && shape instanceof L.Polyline
+        ? dig((shape.pm as unknown as { _markers: Nested<L.Marker>[] })._markers, picked)
+        : undefined
+    function pick(path: number[] | null) {
+        pickedMarker()?.getElement()?.classList.remove('picked')
+        picked = path
+        pickedMarker()?.getElement()?.classList.add('picked')
+        onChange()
+    }
 
     function edit(layer: Editable) {
         shape = layer
         layer.addTo(map)
         layer.pm.enable({ ...SNAPPING, removeLayerBelowMinVertexCount: false })
-        layer.on('pm:edit pm:markerdragend pm:vertexadded pm:vertexremoved', onChange)
+        layer.on('pm:edit pm:markerdragend', onChange)
+        // Adding or removing a vertex renumbers them.
+        layer.on('pm:vertexadded pm:vertexremoved', () => pick(null))
+        layer.on('pm:vertexclick pm:markerdragstart', e => pick((e as unknown as { indexPath: number[] }).indexPath))
         onChange()
     }
 
@@ -147,8 +170,21 @@ export function editShape(map: L.Map, kind: ShapeKind, initial: Geometry | null,
                 polygon.pm.disable()
                 polygon.setLatLngs(current.map(p => p.map(openRing)))
                 polygon.pm.enable({ ...SNAPPING, removeLayerBelowMinVertexCount: false })
-                onChange()
+                pick(null)
             })
+        },
+
+        picked() {
+            if (shape instanceof L.Marker) return toPos(shape.getLatLng())
+            const marker = pickedMarker()
+            return marker ? toPos(marker.getLatLng()) : null
+        },
+
+        // Moving a vertex marker moves its vertex: Geoman follows the marker.
+        movePicked(position) {
+            if (shape instanceof L.Marker) shape.setLatLng(toLL(position))
+            else pickedMarker()?.setLatLng(toLL(position))
+            onChange()
         },
 
         stop() {
