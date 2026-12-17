@@ -47,8 +47,8 @@
 
   /* Polygon names (see labels.ts) shrink from the max font size to the min,
      a step at a time, until they fit; names that never fit are hidden. */
-  --label-max: 15px;
-  --label-min: 9px;
+  --label-max: 12px;
+  --label-min: 5px;
   --label-step: 1px;
   --label-gap: 4px;     /* space kept between names */
   --label-overflow: 2;  /* how far past its polygon a name may reach: 1 keeps it
