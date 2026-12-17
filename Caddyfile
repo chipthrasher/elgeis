@@ -11,10 +11,10 @@
 
 :80 {
 	encode
-	# Browsers check these on every load, so a deploy shows up at once rather
-	# than mixing new scripts with a cached old stylesheet. The page is served
-	# at every path that isn't a file (see below).
-	@code not path /api* /dist/layers/* /favicon.png /dynmap.jpg
+	# Browsers check these on every load, so a deploy or a change to the layers
+	# shows up at once rather than mixing new scripts with a cached old
+	# stylesheet. The page is served at every path that isn't a file (see below).
+	@code not path /api* /favicon.png /dynmap.jpg
 	header @code Cache-Control no-cache
 
 	handle /api* {

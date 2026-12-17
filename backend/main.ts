@@ -71,7 +71,10 @@ if (import.meta.main) {
     // at once on SIGHUP (`task pull`).
     const catchUp = () => reconcile().catch(e => console.error('Catching up with the layers repo failed:', e))
     setInterval(catchUp, 5 * 60 * 1000)
-    process.on('SIGHUP', catchUp)
+    process.on('SIGHUP', () => {
+        console.log('Catching up with the layers repo (SIGHUP)')
+        void catchUp()
+    })
     // Keep the audit log to a year.
     const prune = () => pruneAudit(db).catch(e => console.error('Pruning the audit log failed:', e))
     await prune()
