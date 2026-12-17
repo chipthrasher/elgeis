@@ -195,6 +195,10 @@ export function createSidebar(map: L.Map, layers: MapLayer[], index: ObjectIndex
         sections.set(mapLayer, section)
         directory.append(section)
     }
+    // Unlisted objects, like highway lines, can still be picked in the editor.
+    for (const o of index.all) {
+        if (shown.has(o.layer) && o.drawn && !items.has(o)) o.drawn.on('click', () => pick(o))
+    }
 
     // Only list the layers being viewed that have entries matching the search.
     function showSections() {
