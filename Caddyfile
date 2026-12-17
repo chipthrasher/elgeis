@@ -14,7 +14,7 @@
 	# Browsers check these on every load, so a deploy shows up at once rather
 	# than mixing new scripts with a cached old stylesheet. The page is served
 	# at every path that isn't a file (see below).
-	@code not path /api* /dist/layers/* /favicon.png /dynmap.jpg
+	@code not path /api* /dist/layers/* /tiles/* /favicon.png
 	header @code Cache-Control no-cache
 
 	handle /api* {
@@ -33,6 +33,14 @@
 	handle_path /dist/layers/* {
 		root * /srv/built/layers
 		file_server
+	}
+
+	# The Dynmap, scraped by the dynmap service.
+	handle_path /tiles/* {
+		root * /srv/tiles
+		file_server {
+			hide *.etag *.tmp
+		}
 	}
 
 	handle_path /dist/* {

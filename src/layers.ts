@@ -68,7 +68,7 @@ const NO_COLOR = '#888'
 const PANES = ['polygons', 'lines', 'labels', 'points'] as const
 export const paneFor = (layerId: string, kind: typeof PANES[number]) => `${layerId}-${kind}`
 
-// Every layer's panes sit in one pane, above the dynmap image and below what
+// Every layer's panes sit in one pane, above the Dynmap tiles and below what
 // the editor draws, hover cards, and the like.
 export function addPanes(map: L.Map, layerIds: string[]) {
     const parent = map.getPane('layers') ?? map.createPane('layers')
