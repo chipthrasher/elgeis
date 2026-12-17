@@ -311,10 +311,23 @@ export function createEditor(map: L.Map, layers: MapLayer[], index: ObjectIndex)
             drawDraft(id ?? undefined)
             const showDrawn = hideDrawn(id ? [id] : [])
             const point = start.geometry?.type === 'GeometryCollection' ? start.geometry.geometries[0] : start.geometry
-            shapeEditor = editShape(map, shapeKind, point, DIMENSION_SCALE[layer.dimension], () => {
+            // The picked vertex's coordinates, to type exact ones.
+            const coords = [el('input', { type: 'number', step: '1' }), el('input', { type: 'number', step: '1' })]
+            const coordsRow = el('div', { class: 'row coords-input' }, ['X', 'Z'].map((axis, i) => el('label', {}, [axis + ' ', coords[i]])))
+            for (const input of coords) input.addEventListener('input', () => {
+                const position = coords.map(c => c.valueAsNumber)
+                if (position.every(Number.isInteger)) shapeEditor?.movePicked(position as Position)
+            })
+            const update = () => {
                 geometry = shapeEditor?.geometry() ?? null
                 connector?.update(geometry)
-            })
+                const picked = shapeEditor?.picked()
+                coordsRow.hidden = !picked
+                // Leave alone what's being typed.
+                if (picked) coords.forEach((c, i) => { if (c !== document.activeElement) c.value = String(picked[i]) })
+            }
+            shapeEditor = editShape(map, shapeKind, point, DIMENSION_SCALE[layer.dimension], update)
+            update()
             drawing = true
             const stopShape = () => {
                 drawing = false
@@ -326,6 +339,7 @@ export function createEditor(map: L.Map, layers: MapLayer[], index: ObjectIndex)
             cleanup = () => { stopShape(); previous?.() }
             shapeBox.replaceChildren(el('div', {}, [
                 el('p', { class: 'muted' }, shapeHelp(shapeKind, !!start.geometry)),
+                coordsRow,
                 shapeKind === 'Polygon' && el('div', { class: 'row' }, [
                     button('Cut a hole', () => shapeEditor?.addRing('hole')),
                     button('Add another part', () => shapeEditor?.addRing('part')),
@@ -661,9 +675,9 @@ function shapeKindOf(geometry: Geometry | null): ShapeKind | null {
 
 function shapeHelp(kind: ShapeKind, existing: boolean): string {
     const snap = ' Corners snap to nearby corners; hold Alt to stop them.'
-    if (kind === 'Point') return (existing ? 'Drag the point to move it.' : 'Click the map to place it.') + snap
+    if (kind === 'Point') return (existing ? 'Drag the point to move it, or type where it goes.' : 'Click the map to place it.') + snap
     const what = kind === 'Polygon' ? 'area' : 'line'
     return (existing
-        ? `Drag the corners to reshape the ${what}, drag the small markers between them to add corners, and right-click a corner to remove it.`
+        ? `Drag the corners to reshape the ${what}, drag the small markers between them to add corners, and right-click a corner to remove it. Click a corner to type where it goes.`
         : `Click the map to add corners, and click the ${kind === 'Polygon' ? 'first' : 'last'} corner again to finish.`) + snap
 }

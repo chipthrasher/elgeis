@@ -748,6 +748,19 @@ path.editing {
   background: var(--col-pastel-blue);
 }
 
+/* The vertex picked to type its coordinates, and where they're typed */
+.marker-icon.picked {
+  background: var(--col-pastel-blue);
+}
+
+.panel .coords-input[hidden] {
+  display: none;
+}
+
+.panel .coords-input input {
+  width: 6rem;
+}
+
 .connector {
   stroke: var(--col-pastel-blue);
   stroke-dasharray: 4 4;
