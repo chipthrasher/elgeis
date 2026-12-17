@@ -1091,7 +1091,7 @@ body.picking .leaflet-pane > svg path.leaflet-interactive.edit-only {
   box-shadow: var(--box-shadow);
 }
 
-/* The coordinates, today's date, and the layer list */
+/* The coordinates, today's date, the export button, and the layer list */
 .leaflet-container .map-box,
 .leaflet-container .leaflet-control-layers-expanded {
   padding: 0.6rem;
@@ -1361,9 +1361,10 @@ dialog.browse .browse-row > button {
   background: var(--col-darkest);
 }
 
-/* The export button (see export.ts): a word, so as wide as it needs */
-.leaflet-bar a.export {
-  width: auto;
-  padding: 0 0.5rem;
-  font-size: 0.8rem;
+/* The date and the export button side by side, the button on the right.
+   Leaflet puts the newest control first in a bottom corner. */
+.leaflet-bottom.leaflet-right {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: flex-end;
 }

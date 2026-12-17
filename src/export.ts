@@ -1,4 +1,4 @@
-// "Export image" (top-left, under the zoom buttons): saves the map inside the
+// "Export image" (bottom-right, beside the date): saves the map inside the
 // world border as a PNG or JPG, as it's shown now (the layers turned on, their
 // order, highlights, and so on) and at the zoom it's at, so the image looks
 // like the screen, at the size picked (see askOptions). Only the view is ever
@@ -26,14 +26,15 @@ const BAND_PIXELS = 2 ** 25
 // Returns a function that opens the export, as /export does (see main.ts).
 export function addExportButton(map: L.Map) {
     const open = () => exportImage(map).catch(error => alert(`Couldn't export the map: ${(error as Error).message}`))
-    const button = el('a', { href: '#', role: 'button', class: 'export', title: 'Export image' }, 'Export')
+    // A box like the date's beside it (see map.ts).
+    const button = el('a', { href: '#', role: 'button', class: 'map-box', title: 'Export image' }, 'Export')
     L.DomEvent.disableClickPropagation(button)
     button.addEventListener('click', e => {
         e.preventDefault()
         open()
     })
-    const Export = L.Control.extend({ onAdd: () => el('div', { class: 'leaflet-bar' }, button) })
-    new Export({ position: 'topleft' }).addTo(map)
+    const Export = L.Control.extend({ onAdd: () => button })
+    new Export({ position: 'bottomright' }).addTo(map)
     return open
 }
 
