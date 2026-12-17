@@ -22,7 +22,7 @@ const dig = <T>(nested: Nested<T>[], path: number[]) =>
     path.reduce<Nested<T> | undefined>((a, i) => Array.isArray(a) ? a[i] : undefined, nested) as T | undefined
 
 // Only what's opted in is editable or snapped to: the drawn objects (see
-// layers.ts) and the shape being edited, not labels or the dynmap image.
+// layers.ts) and the shape being edited, not labels or the Dynmap tiles.
 L.PM.setOptIn(true)
 
 const SNAPPING = { snappable: true, snapDistance: 12, snapSegment: false, snapVertex: true }
