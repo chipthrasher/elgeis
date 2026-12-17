@@ -11,6 +11,7 @@ import { el } from './dom.ts'
 import { MAP_SIZE, toLatLng } from './map.ts'
 import { jpgWriter } from './jpg.ts'
 import { pngWriter } from './png.ts'
+import { getParam, setParam, setPath } from './url.ts'
 
 // How far a line can stick out of its shape, in pixels: half the widest line.
 const LINE_ROOM = 16
@@ -19,57 +20,109 @@ const LINE_ROOM = 16
 const MIN_SCALE = 0.5, MAX_SCALE = 4
 const WRITERS = { png: pngWriter, jpg: jpgWriter }
 type Format = keyof typeof WRITERS
-// What was picked last time, and to start with.
-let last = { scale: 2, format: 'png' as Format }
 // Most a band of rows may hold, in pixels, as it's kept in memory whole.
 const BAND_PIXELS = 2 ** 25
 
+// Returns a function that opens the export, as /export does (see main.ts).
 export function addExportButton(map: L.Map) {
+    const open = () => exportImage(map).catch(error => alert(`Couldn't export the map: ${(error as Error).message}`))
     const button = el('a', { href: '#', role: 'button', class: 'export', title: 'Export image' }, 'Export')
     L.DomEvent.disableClickPropagation(button)
     button.addEventListener('click', e => {
         e.preventDefault()
-        exportImage(map).catch(error => alert(`Couldn't export the map: ${(error as Error).message}`))
+        open()
     })
     const Export = L.Control.extend({ onAdd: () => el('div', { class: 'leaflet-bar' }, button) })
     new Export({ position: 'topleft' }).addTo(map)
+    return open
 }
 
-// Asks, in the cover, how many pixels the image gets for each on screen, and
-// in what format. Resolves to undefined if cancelled.
+// What to export. While the export is open, it's in the URL, so it can be
+// shared along with the view and layers in the rest of it:
+// /export?format=jpg&scale=2&from=-1000,-500&to=1000,500
+interface Options {
+    format: Format
+    scale: number
+    // Opposite corners of the area, as x,z: the top-left and bottom-right.
+    from: number[]
+    to: number[]
+}
+// What was picked last time, for what's missing from the URL.
+let last: Options = { format: 'png', scale: 2, from: [-MAP_SIZE, -MAP_SIZE], to: [MAP_SIZE, MAP_SIZE] }
+const PARAMS = ['format', 'scale', 'from', 'to'] as const
+
+// Asks, in the cover, what to export, starting from the URL. Resolves to
+// undefined if cancelled.
 function askOptions(cover: HTMLElement) {
-    return new Promise<typeof last | undefined>(resolve => {
-        const input = el('input', { type: 'number', min: String(MIN_SCALE), max: String(MAX_SCALE), step: '0.5', value: String(last.scale), required: true })
-        const select = el('select', {}, Object.keys(WRITERS).map(f => el('option', { value: f, selected: f === last.format }, f.toUpperCase())))
+    return new Promise<Options | undefined>(resolve => {
+        const format = el('select', { name: 'format' }, Object.keys(WRITERS).map(f => el('option', { value: f }, f.toUpperCase())))
+        const scale = el('input', { name: 'scale', type: 'number', min: String(MIN_SCALE), max: String(MAX_SCALE), step: '0.5', required: true })
+        const coordinate = (name: string) => el('input', { name, type: 'number', step: '1', required: true })
+        const from = [coordinate('fromX'), coordinate('fromZ')], to = [coordinate('toX'), coordinate('toZ')]
+        const read = (): Options => ({
+            format: format.value as Format,
+            scale: scale.valueAsNumber,
+            from: from.map(i => i.valueAsNumber),
+            to: to.map(i => i.valueAsNumber),
+        })
+
+        format.value = getParam('format') ?? last.format
+        if (!format.value) format.value = last.format
+        scale.value = getParam('scale') ?? String(last.scale)
+        const corner = (inputs: HTMLInputElement[], name: 'from' | 'to') => {
+            const values = getParam(name)?.split(',') ?? []
+            inputs.forEach((input, i) => { input.value = values[i] ?? String(last[name][i]) })
+        }
+        corner(from, 'from')
+        corner(to, 'to')
+        // Keeps the URL in step with the form.
+        const save = () => {
+            setParam('format', format.value)
+            setParam('scale', scale.value)
+            setParam('from', from.map(i => i.value).join(','))
+            setParam('to', to.map(i => i.value).join(','))
+        }
+        save()
+
         const cancel = el('button', { type: 'button' }, 'Cancel')
         cancel.addEventListener('click', () => resolve(undefined))
+        const pair = (label: string, inputs: HTMLInputElement[]) => el('label', { class: 'field' }, [el('span', {}, label), el('div', { class: 'row' }, inputs)])
         const form = el('form', { class: 'panel' }, [
-            el('label', { class: 'field' }, [el('span', {}, `Size, ${MIN_SCALE}× to ${MAX_SCALE}× the screen`), input]),
-            el('label', { class: 'field' }, [el('span', {}, 'Format'), select]),
+            el('label', { class: 'field' }, [el('span', {}, `Size, ${MIN_SCALE}× to ${MAX_SCALE}× the screen`), scale]),
+            el('label', { class: 'field' }, [el('span', {}, 'Format'), format]),
+            pair('Top-left corner (x, z)', from),
+            pair('Bottom-right corner (x, z)', to),
             el('div', { class: 'row' }, [el('button', { type: 'submit', class: 'primary' }, 'Export'), cancel]),
         ])
+        form.addEventListener('input', save)
         form.addEventListener('submit', e => {
             e.preventDefault()
-            // The browser has checked it's in range and a multiple of 0.5.
-            resolve(last = { scale: input.valueAsNumber, format: select.value as Format })
+            // The browser has checked they're numbers, and the scale is in
+            // range and a multiple of 0.5.
+            resolve(last = read())
         })
         cover.replaceChildren(form)
-        input.select()
+        scale.select()
     })
 }
 
 async function exportImage(map: L.Map) {
     const cover = el('div', { class: 'exporting' })
     document.body.append(cover)
+    // Opened from /export itself, it goes back to the map.
+    const before = location.pathname === '/export' ? '/' : location.pathname
+    setPath('/export')
     try {
         const options = await askOptions(cover)
         if (options) await snapMap(map, options, cover)
     } finally {
         cover.remove()
+        if (location.pathname === '/export') setPath(before)
+        for (const name of PARAMS) setParam(name, null)
     }
 }
 
-async function snapMap(map: L.Map, { scale, format }: typeof last, cover: HTMLElement) {
+async function snapMap(map: L.Map, { scale, format, from, to }: Options, cover: HTMLElement) {
     const zoom = map.getZoom(), view = map.getSize(), home = map.getCenter()
     const container = map.getContainer()
     // Dragging the map can leave it between pixels, which would put every
@@ -79,9 +132,13 @@ async function snapMap(map: L.Map, { scale, format }: typeof last, cover: HTMLEl
     // The map's top-left corner, in pixels at this zoom.
     const corner = () => map.containerPointToLayerPoint([0, 0]).add(map.getPixelOrigin()).round()
 
-    // The world border, in pixels at this zoom.
-    const min = map.project(toLatLng(-MAP_SIZE, -MAP_SIZE), zoom).round()
-    const max = map.project(toLatLng(MAP_SIZE, MAP_SIZE), zoom).round()
+    // The area, cut to the world border, in pixels at this zoom. The corners
+    // can come in any order.
+    const inside = (n: number) => Math.min(MAP_SIZE, Math.max(-MAP_SIZE, n))
+    const pixel = ([x, z]: number[]) => map.project(toLatLng(inside(x), inside(z)), zoom).round()
+    const area = L.bounds(pixel(from), pixel(to))
+    const min = area.getTopLeft(), max = area.getBottomRight()
+    if (min.x === max.x || min.y === max.y) throw new Error('There’s nothing inside the world border between those corners.')
     // The image's size, rounded, as are other sizes and places in it, since
     // the scale may be a half. Everything else is in pixels on screen.
     const px = (n: number) => Math.round(n * scale)
