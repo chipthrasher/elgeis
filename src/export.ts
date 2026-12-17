@@ -1,22 +1,26 @@
 // "Export image" (top-left, under the zoom buttons): saves the map inside the
-// world border as a PNG, as it's shown now (the layers turned on, their order,
-// highlights, and so on) and at the zoom it's at, so the image looks like the
-// screen, at the size picked (see askScale). Only the view is ever drawn, so it pans
-// across the map a screenful at a time, snapping each, and writes them into
-// one image, a band of rows at a time.
+// world border as a PNG or JPG, as it's shown now (the layers turned on, their
+// order, highlights, and so on) and at the zoom it's at, so the image looks
+// like the screen, at the size picked (see askOptions). Only the view is ever
+// drawn, so it pans across the map a screenful at a time, snapping each, and
+// writes them into one image, a band of rows at a time.
 
 import L from 'leaflet'
 import { domToCanvas } from 'modern-screenshot'
 import { el } from './dom.ts'
 import { MAP_SIZE, toLatLng } from './map.ts'
+import { jpgWriter } from './jpg.ts'
 import { pngWriter } from './png.ts'
 
 // How far a line can stick out of its shape, in pixels: half the widest line.
 const LINE_ROOM = 16
 // Pixels in the image for each on screen: the most and least that can be
-// picked, and the last picked, so it's sharp when zoomed in.
+// picked. 2 is sharp when zoomed in.
 const MIN_SCALE = 0.5, MAX_SCALE = 4
-let lastScale = 2
+const WRITERS = { png: pngWriter, jpg: jpgWriter }
+type Format = keyof typeof WRITERS
+// What was picked last time, and to start with.
+let last = { scale: 2, format: 'png' as Format }
 // Most a band of rows may hold, in pixels, as it's kept in memory whole.
 const BAND_PIXELS = 2 ** 25
 
@@ -31,21 +35,23 @@ export function addExportButton(map: L.Map) {
     new Export({ position: 'topleft' }).addTo(map)
 }
 
-// Asks, in the cover, how many pixels the image gets for each on screen.
-// Resolves to undefined if cancelled.
-function askScale(cover: HTMLElement) {
-    return new Promise<number | undefined>(resolve => {
-        const input = el('input', { type: 'number', min: String(MIN_SCALE), max: String(MAX_SCALE), step: '0.5', value: String(lastScale), required: true })
+// Asks, in the cover, how many pixels the image gets for each on screen, and
+// in what format. Resolves to undefined if cancelled.
+function askOptions(cover: HTMLElement) {
+    return new Promise<typeof last | undefined>(resolve => {
+        const input = el('input', { type: 'number', min: String(MIN_SCALE), max: String(MAX_SCALE), step: '0.5', value: String(last.scale), required: true })
+        const select = el('select', {}, Object.keys(WRITERS).map(f => el('option', { value: f, selected: f === last.format }, f.toUpperCase())))
         const cancel = el('button', { type: 'button' }, 'Cancel')
         cancel.addEventListener('click', () => resolve(undefined))
         const form = el('form', { class: 'panel' }, [
             el('label', { class: 'field' }, [el('span', {}, `Size, ${MIN_SCALE}× to ${MAX_SCALE}× the screen`), input]),
+            el('label', { class: 'field' }, [el('span', {}, 'Format'), select]),
             el('div', { class: 'row' }, [el('button', { type: 'submit', class: 'primary' }, 'Export'), cancel]),
         ])
         form.addEventListener('submit', e => {
             e.preventDefault()
             // The browser has checked it's in range and a multiple of 0.5.
-            resolve(lastScale = input.valueAsNumber)
+            resolve(last = { scale: input.valueAsNumber, format: select.value as Format })
         })
         cover.replaceChildren(form)
         input.select()
@@ -56,14 +62,14 @@ async function exportImage(map: L.Map) {
     const cover = el('div', { class: 'exporting' })
     document.body.append(cover)
     try {
-        const scale = await askScale(cover)
-        if (scale) await snapMap(map, scale, cover)
+        const options = await askOptions(cover)
+        if (options) await snapMap(map, options, cover)
     } finally {
         cover.remove()
     }
 }
 
-async function snapMap(map: L.Map, scale: number, cover: HTMLElement) {
+async function snapMap(map: L.Map, { scale, format }: typeof last, cover: HTMLElement) {
     const zoom = map.getZoom(), view = map.getSize(), home = map.getCenter()
     const container = map.getContainer()
     // Dragging the map can leave it between pixels, which would put every
@@ -129,7 +135,7 @@ async function snapMap(map: L.Map, scale: number, cover: HTMLElement) {
     }
 
     try {
-        const png = pngWriter(width, height)
+        const image = WRITERS[format](width, height)
         const across = Math.ceil((max.x - min.x) / view.x), total = across * Math.ceil((max.y - min.y) / bandHeight)
         let done = 0
         /* eslint-disable no-await-in-loop -- the map can only show one screenful at a time */
@@ -147,12 +153,14 @@ async function snapMap(map: L.Map, scale: number, cover: HTMLElement) {
                 const shot = await snap(rows)
                 copyInto(band, width, px(rows), shot, px(view.x), px(rows), px(x - min.x), px(y - top))
             }
-            await png.add(band)
+            await image.add(band)
         }
         /* eslint-enable no-await-in-loop */
         status.textContent = 'Saving…'
-        const url = URL.createObjectURL(await png.finish())
-        el('a', { href: url, download: `elgeis-map-zoom${zoom}@${scale}x.png` }).click()
+        const url = URL.createObjectURL(await image.finish())
+        // Sweden writes dates and times as ISO does, but in local time.
+        const now = new Date().toLocaleString('sv-SE').replace(' ', '_').replaceAll(':', '-')
+        el('a', { href: url, download: `elgeis-map-zoom${zoom}@${scale}x-${now}.${format}` }).click()
         setTimeout(() => URL.revokeObjectURL(url), 60_000)
     } finally {
         map.setView(home, zoom, { animate: false })
