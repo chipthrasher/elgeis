@@ -29,9 +29,10 @@ test('maps Leaflet tiles to Dynmap tiles', () => {
 
 test('covers the world border', () => {
     const all = [...tiles()]
-    assert.ok(all.length > 150_000 && all.length < 170_000, `${all.length} tiles`)
+    assert.equal(all.length, 39_544)
     assert.ok(all.some(t => t.zoom === -3 && t.x === -1 && t.y === -1))
-    assert.ok(!all.some(t => t.zoom === 2 && t.x === 172))
+    assert.ok(all.some(t => t.zoom === 1 && t.x === 85) && !all.some(t => t.zoom === 1 && t.x === 86))
+    assert.ok(!all.some(t => t.zoom === 2))
 })
 
 test('downloads tiles, then only asks whether they changed', async () => {
