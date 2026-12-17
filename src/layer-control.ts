@@ -3,7 +3,7 @@
 // with the arrow keys) to draw it above or below the others. Official layers
 // are always listed; community layers once they're turned on from "See more",
 // above the list. The base layer (the political map) is always below the
-// others, and faded while any of them is shown, and the dynmap image is
+// others, and faded while any of them is shown, and the Dynmap tiles are
 // always at the bottom, darkened while they're shown.
 //
 // What's shown is kept in ?layers=, in the same order, top first, so views
@@ -23,7 +23,7 @@ export interface Toggle {
     byDefault: boolean
     // An official layer that's listed but not shown by default.
     startsOff?: boolean
-    // Whether it has panes of its own to stack. The dynmap image doesn't.
+    // Whether it has panes of its own to stack. The Dynmap tiles don't.
     stacks: boolean
     // Stays below the other layers that stack, and fades while they're shown.
     base?: boolean
@@ -63,7 +63,7 @@ export function createLayerControl(map: L.Map, toggles: Toggle[], more: () => vo
     function restack() {
         stackLayers(map, [...bases, ...[...order].reverse()].map(t => t.id))
         // While any other layer is shown, the base layers fade, and the
-        // dynmap image darkens (see style.css).
+        // Dynmap tiles darken (see style.css).
         const covered = order.some(t => map.hasLayer(t.group))
         for (const t of bases) fadeLayer(map, t.id, covered)
         map.getContainer().classList.toggle('covered', covered)

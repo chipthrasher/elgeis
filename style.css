@@ -29,11 +29,11 @@
   --col-innerlines: var(--col-lighter);
   --col-circles: var(--col-lightest);
 
-  --opacity-dynmap: 0.7;      /* the base map image */
+  --opacity-dynmap: 0.7;      /* the Dynmap tiles */
   --opacity-polygons: 0.5;    /* political region fills */
   --opacity-polygons-hover: 0.5;
   --opacity-faded: 0.5;       /* the base layer, while another layer is shown */
-  --opacity-dynmap-faded: 0.35; /* the base map image, then too */
+  --opacity-dynmap-faded: 0.35; /* the Dynmap tiles, then too */
 
   --line-width: 0.12rem;
   --col-borders: rgba(0,0,0,0.4);      /* political region outlines */
@@ -47,8 +47,8 @@
 
   /* Polygon names (see labels.ts) shrink from the max font size to the min,
      a step at a time, until they fit; names that never fit are hidden. */
-  --label-max: 15px;
-  --label-min: 9px;
+  --label-max: 12px;
+  --label-min: 5px;
   --label-step: 1px;
   --label-gap: 4px;     /* space kept between names */
   --label-overflow: 2;  /* how far past its polygon a name may reach: 1 keeps it
@@ -932,12 +932,13 @@ path.editing {
 }
 
 .dynmap {
-  opacity: var(--opacity-dynmap);
+  /* Over the opacity Leaflet sets on the tile layer itself */
+  opacity: var(--opacity-dynmap) !important;
 }
 
 /* While a layer other than the base one is shown (see layer-control.ts) */
 .covered .dynmap {
-  opacity: var(--opacity-dynmap-faded);
+  opacity: var(--opacity-dynmap-faded) !important;
 }
 
 /* A whole layer, faded (see fadeLayer) */

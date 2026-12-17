@@ -40,8 +40,8 @@ async function main() {
     addPanes(map, layers.map(l => l.layer.id))
     const openExport = addExportButton(map)
 
-    // Everything that can be shown or hidden: each map layer, plus the dynmap
-    // image beneath them. Official layers are listed in the layers control by
+    // Everything that can be shown or hidden: each map layer, plus the Dynmap
+    // tiles beneath them. Official layers are listed in the layers control by
     // default, top first in the order they come in; community layers once
     // they're turned on under its "See more".
     const toggleOf = (l: MapLayer): Toggle => ({ id: l.layer.id, name: l.layer.name, group: l.group, byDefault: !!l.layer.official, startsOff: l.layer.startsOff, base: l.layer.base, stacks: true })

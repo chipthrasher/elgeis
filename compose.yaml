@@ -9,6 +9,7 @@ services:
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-private_ranges}
     volumes:
       - built:/srv/built:ro
+      - tiles:/srv/tiles:ro
     depends_on: [backend]
 
   backend:
@@ -33,6 +34,13 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
 
+  # Copies the server's Dynmap into the tiles volume, nightly.
+  dynmap:
+    build: { context: ., target: dynmap }
+    restart: unless-stopped
+    volumes:
+      - tiles:/data/tiles
+
   postgres:
     image: postgres:17-alpine
     restart: unless-stopped
@@ -51,4 +59,6 @@ volumes:
   repo:
   # Static layer JSON built from the repo, served by the proxy.
   built:
+  # The Dynmap, as map tiles, scraped by the dynmap service.
+  tiles:
   postgres:

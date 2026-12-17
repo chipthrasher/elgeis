@@ -1,4 +1,4 @@
-// Creates the Leaflet map, the dynmap background image, and the coordinate
+// Creates the Leaflet map, the dynmap background tiles, and the coordinate
 // readout. Where the map is looking is kept in the URL (?x=&z=&zoom=, the
 // block at the middle of the screen and the zoom level), so views can be
 // shared.
@@ -11,6 +11,10 @@ import { getParam, setParam } from './url.ts'
 
 // Leaflet's Simple CRS puts north (negative z) up when lat = -z.
 export const toLatLng = (x: number, z: number) => L.latLng(-z, x)
+
+// Simple, but with rows of tiles starting 8 blocks north of z = 0, where
+// Dynmap's do, so its tiles land on the right blocks at every zoom.
+const CRS = L.extend({}, L.CRS.Simple, { transformation: L.transformation(1, 0, -1, 8) })
 
 // Distance from (0, 0) to the world border in the Overworld.
 export const MAP_SIZE = 5500
@@ -29,10 +33,10 @@ function viewFromUrl() {
     return { x: read('x', -edge, edge), z: read('z', -edge, edge), zoom: read('zoom', MIN_ZOOM, MAX_ZOOM) }
 }
 
-export function createMap(): { map: L.Map, dynmap: L.ImageOverlay } {
+export function createMap(): { map: L.Map, dynmap: L.TileLayer } {
     const view = viewFromUrl()
     const map = L.map('layers', {
-        crs: L.CRS.Simple,
+        crs: CRS,
         zoom: view.zoom,
         minZoom: MIN_ZOOM,
         maxZoom: MAX_ZOOM,
@@ -43,9 +47,13 @@ export function createMap(): { map: L.Map, dynmap: L.ImageOverlay } {
         pmIgnore: false,
     })
 
-    // A render of the world from the server's dynmap, drawn beneath every layer.
-    // main.ts decides whether it shows.
-    const dynmap = L.imageOverlay('/dynmap.jpg', [[-MAP_SIZE, -MAP_SIZE], [MAP_SIZE, MAP_SIZE]], { className: 'dynmap', pane: 'tilePane' })
+    // The world from the server's dynmap, drawn beneath every layer. The
+    // dynmap service scrapes it (see scripts/scrape-dynmap.ts). main.ts
+    // decides whether it shows.
+    const dynmap = L.tileLayer('/tiles/{z}/{x}/{y}.png', {
+        tileSize: 128, minZoom: MIN_ZOOM, minNativeZoom: -3, maxNativeZoom: 1,
+        bounds: [[-MAP_SIZE, -MAP_SIZE], [MAP_SIZE, MAP_SIZE]], className: 'dynmap', pane: 'tilePane',
+    })
 
     // Lets CSS size things by zoom level, e.g. dots shrinking as you zoom out.
     const setZoom = () => map.getContainer().style.setProperty('--zoom', String(map.getZoom()))
