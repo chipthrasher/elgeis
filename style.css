@@ -36,6 +36,8 @@
   --opacity-dynmap-faded: 0.35; /* the base map image, then too */
 
   --line-width: 0.12rem;
+  --col-borders: black;      /* political region outlines */
+  --border-width: 1.5px;
   --box-shadow: 0.3rem 0.3rem 1.3rem rgba(0, 0, 0, 0.2);
   --box-shadow-dark: 0.3rem 0.3rem 1.3rem rgba(0, 0, 0, 0.4);
 
@@ -962,7 +964,9 @@ path.editing {
 }
 
 .polygon {
-  stroke-width: 1.5px;
+  /* Overrides the color Leaflet gives each polygon's outline. */
+  stroke: var(--col-borders);
+  stroke-width: var(--border-width);
   fill-opacity: var(--opacity-polygons);
 }
 
@@ -993,8 +997,10 @@ path.editing {
   pointer-events: none;
 }
 
+/* Exporting pans the map a screenful at a time (see export.ts), so names
+   running off the screen stay then. */
 .polygon-label span.crowded,
-.polygon-label span.offscreen {
+body:not(:has(.exporting)) .polygon-label span.offscreen {
   visibility: hidden;
 }
 
