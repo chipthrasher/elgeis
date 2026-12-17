@@ -1,7 +1,7 @@
 // "Export image" (top-left, under the zoom buttons): saves the map inside the
 // world border as a PNG, as it's shown now (the layers turned on, their order,
 // highlights, and so on) and at the zoom it's at, so the image looks like the
-// screen, only sharper (see SCALE). Only the view is ever drawn, so it pans
+// screen, at the size picked (see askScale). Only the view is ever drawn, so it pans
 // across the map a screenful at a time, snapping each, and writes them into
 // one image, a band of rows at a time.
 
@@ -13,8 +13,10 @@ import { pngWriter } from './png.ts'
 
 // How far a line can stick out of its shape, in pixels: half the widest line.
 const LINE_ROOM = 16
-// Pixels in the image for each on screen, so it's sharp when zoomed in.
-const SCALE = 2
+// Pixels in the image for each on screen: the most and least that can be
+// picked, and the last picked, so it's sharp when zoomed in.
+const MIN_SCALE = 0.5, MAX_SCALE = 4
+let lastScale = 2
 // Most a band of rows may hold, in pixels, as it's kept in memory whole.
 const BAND_PIXELS = 2 ** 25
 
@@ -29,7 +31,39 @@ export function addExportButton(map: L.Map) {
     new Export({ position: 'topleft' }).addTo(map)
 }
 
+// Asks, in the cover, how many pixels the image gets for each on screen.
+// Resolves to undefined if cancelled.
+function askScale(cover: HTMLElement) {
+    return new Promise<number | undefined>(resolve => {
+        const input = el('input', { type: 'number', min: String(MIN_SCALE), max: String(MAX_SCALE), step: '0.5', value: String(lastScale), required: true })
+        const cancel = el('button', { type: 'button' }, 'Cancel')
+        cancel.addEventListener('click', () => resolve(undefined))
+        const form = el('form', { class: 'panel' }, [
+            el('label', { class: 'field' }, [el('span', {}, `Size, ${MIN_SCALE}× to ${MAX_SCALE}× the screen`), input]),
+            el('div', { class: 'row' }, [el('button', { type: 'submit', class: 'primary' }, 'Export'), cancel]),
+        ])
+        form.addEventListener('submit', e => {
+            e.preventDefault()
+            // The browser has checked it's in range and a multiple of 0.5.
+            resolve(lastScale = input.valueAsNumber)
+        })
+        cover.replaceChildren(form)
+        input.select()
+    })
+}
+
 async function exportImage(map: L.Map) {
+    const cover = el('div', { class: 'exporting' })
+    document.body.append(cover)
+    try {
+        const scale = await askScale(cover)
+        if (scale) await snapMap(map, scale, cover)
+    } finally {
+        cover.remove()
+    }
+}
+
+async function snapMap(map: L.Map, scale: number, cover: HTMLElement) {
     const zoom = map.getZoom(), view = map.getSize(), home = map.getCenter()
     const container = map.getContainer()
     // Dragging the map can leave it between pixels, which would put every
@@ -42,17 +76,19 @@ async function exportImage(map: L.Map) {
     // The world border, in pixels at this zoom.
     const min = map.project(toLatLng(-MAP_SIZE, -MAP_SIZE), zoom).round()
     const max = map.project(toLatLng(MAP_SIZE, MAP_SIZE), zoom).round()
-    // The image's size. Everything else is in pixels on screen.
-    const width = (max.x - min.x) * SCALE, height = (max.y - min.y) * SCALE
-    const bandHeight = Math.max(1, Math.min(view.y, Math.floor(BAND_PIXELS / width / SCALE)))
+    // The image's size, rounded, as are other sizes and places in it, since
+    // the scale may be a half. Everything else is in pixels on screen.
+    const px = (n: number) => Math.round(n * scale)
+    const width = px(max.x - min.x), height = px(max.y - min.y)
+    // Even, so each band but the last has a whole number of rows at any scale.
+    const bandHeight = 2 * Math.max(1, Math.floor(Math.min(view.y, BAND_PIXELS / width / scale) / 2))
 
     // Covers the map while it jumps about, and says how far along it is.
     let cancelled = false
     const status = el('p', {}, 'Exporting…')
     const cancel = el('button', { type: 'button' }, 'Cancel')
     cancel.addEventListener('click', () => { cancelled = true })
-    const cover = el('div', { class: 'exporting' }, el('div', { class: 'panel' }, [status, cancel]))
-    document.body.append(cover)
+    cover.replaceChildren(el('div', { class: 'panel' }, [status, cancel]))
 
     // The hatching of disputed areas is defined outside the map (see colorObjects).
     const patterns = document.querySelector('svg.patterns')
@@ -63,9 +99,9 @@ async function exportImage(map: L.Map) {
     async function snap(rows: number) {
         const { left, top } = container.getBoundingClientRect()
         const box = new DOMRect(left, top, view.x, rows)
-        const canvas = el('canvas', { width: String(view.x * SCALE), height: String(rows * SCALE) })
+        const canvas = el('canvas', { width: String(px(view.x)), height: String(px(rows)) })
         const context = canvas.getContext('2d')!
-        context.scale(SCALE, SCALE)
+        context.scale(scale, scale)
         // The map is see-through; what shows through it is the page's.
         context.fillStyle = background
         context.fillRect(0, 0, view.x, rows)
@@ -77,7 +113,7 @@ async function exportImage(map: L.Map) {
         }
         context.globalAlpha = 1
         context.drawImage(await domToCanvas(container, {
-            width: view.x, height: rows, scale: SCALE,
+            width: view.x, height: rows, scale: scale,
             // Leaves out the controls and background, and, to save time,
             // what's out of the shot. Labels stick out of their markers, and
             // lines out of their shapes, so they count if any of them is in.
@@ -89,7 +125,7 @@ async function exportImage(map: L.Map) {
                 if (copy) (clone as Element).prepend(copy)
             },
         }), 0, 0, view.x, rows)
-        return context.getImageData(0, 0, view.x * SCALE, rows * SCALE).data
+        return context.getImageData(0, 0, px(view.x), px(rows)).data
     }
 
     try {
@@ -99,7 +135,7 @@ async function exportImage(map: L.Map) {
         /* eslint-disable no-await-in-loop -- the map can only show one screenful at a time */
         for (let top = min.y; top < max.y; top += bandHeight) {
             const rows = Math.min(bandHeight, max.y - top)
-            const band = new Uint8ClampedArray(width * rows * SCALE * 4)
+            const band = new Uint8ClampedArray(width * px(rows) * 4)
             for (let left = min.x; left < max.x; left += view.x) {
                 if (cancelled) return
                 status.textContent = `Exporting… ${Math.floor(100 * done++ / total)}%`
@@ -109,18 +145,17 @@ async function exportImage(map: L.Map) {
                 // Where it landed, in case the map wouldn't pan that far.
                 const { x, y } = corner()
                 const shot = await snap(rows)
-                copyInto(band, width, rows * SCALE, shot, view.x * SCALE, rows * SCALE, (x - min.x) * SCALE, (y - top) * SCALE)
+                copyInto(band, width, px(rows), shot, px(view.x), px(rows), px(x - min.x), px(y - top))
             }
             await png.add(band)
         }
         /* eslint-enable no-await-in-loop */
         status.textContent = 'Saving…'
         const url = URL.createObjectURL(await png.finish())
-        el('a', { href: url, download: `elgeis-map-zoom${zoom}@${SCALE}x.png` }).click()
+        el('a', { href: url, download: `elgeis-map-zoom${zoom}@${scale}x.png` }).click()
         setTimeout(() => URL.revokeObjectURL(url), 60_000)
     } finally {
         map.setView(home, zoom, { animate: false })
-        cover.remove()
     }
 }
 
