@@ -993,7 +993,8 @@ path.editing {
   pointer-events: none;
 }
 
-.polygon-label span.crowded {
+.polygon-label span.crowded,
+.polygon-label span.offscreen {
   visibility: hidden;
 }
 
