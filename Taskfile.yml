@@ -36,6 +36,16 @@ tasks:
       - task: compose
         vars: { DEV: '{{.DEV}}', ARGS: down }
 
+  pull:
+    desc: Make the backend pull in the layers remote now, not in a few minutes
+    cmds:
+      # Signals the backend, which pulls and rebuilds the layers (a plain git
+      # pull wouldn't rebuild them). The brackets keep the pattern from
+      # matching this shell, and -n picks node --watch's child, not the
+      # watcher, in the dev setup.
+      - task: compose
+        vars: { DEV: '{{.DEV}}', ARGS: "exec backend sh -c 'kill -HUP $(pgrep -n -f [b]ackend/main.ts)'" }
+
   logs:
     desc: 'Follow the logs, e.g. `task logs` or `task logs -- backend`'
     cmds:

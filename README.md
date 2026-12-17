@@ -28,6 +28,8 @@ To update it:
 git pull && task down up logs
 ```
 
+The backend pulls in edits made to the data repo every 5 minutes. To pull them in now, run `task pull` (`task pull DEV=1` for the dev site).
+
 This is built to run behind a Cloudflare tunnel, which handles all the HTTPS side.
 
 Make sure `SITE_URL` is configured to the public `https://` address.

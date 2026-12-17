@@ -67,8 +67,14 @@ if (import.meta.main) {
     const { app, reconcile } = createApp(auth, db, repo, env.SITE_URL!, { mailFrom: env.MAIL_FROM })
     // Also gives every layer in the repo a row, for its admins and change requests.
     await reconcile()
-    // Pick up edits made to the layers remote directly.
-    setInterval(() => reconcile().catch(e => console.error('Catching up with the layers repo failed:', e)), 5 * 60 * 1000)
+    // Pick up edits made to the layers remote directly, every few minutes, or
+    // at once on SIGHUP (`task pull`).
+    const catchUp = () => reconcile().catch(e => console.error('Catching up with the layers repo failed:', e))
+    setInterval(catchUp, 5 * 60 * 1000)
+    process.on('SIGHUP', () => {
+        console.log('Catching up with the layers repo (SIGHUP)')
+        void catchUp()
+    })
     // Keep the audit log to a year.
     const prune = () => pruneAudit(db).catch(e => console.error('Pruning the audit log failed:', e))
     await prune()
