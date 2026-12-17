@@ -12,11 +12,14 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
-// The Overworld's top-down map. AGENTS.md ("Milestone 8") explains the URLs.
+// The Overworld's top-down map.
 const DYNMAP = process.env.DYNMAP_URL ?? 'http://dynmap.elgeis.com:10102'
 const TILES = `${DYNMAP}/tiles/8302018/flat2`
 // Distance from (0, 0) to the world border (MAP_SIZE in src/map.ts).
 const BORDER = 5500
+// How many blocks north of z = 0 Dynmap's tile grid starts: one full-size tile.
+// The map's does too (see CRS in src/map.ts).
+const GRID_OFFSET = 8
 // Leaflet zooms, from as far out as Dynmap goes to one short of as far in as
 // our map goes: that last one is three quarters of the tiles, and the map
 // stretches zoom 1 to fill it. The far-out ones are few, so the whole map
@@ -33,15 +36,19 @@ interface Tile { zoom: number, x: number, y: number }
 export function* tiles(): Generator<Tile> {
     for (const zoom of ZOOMS) {
         const blocks = 128 / 2 ** zoom
-        const from = Math.floor(-BORDER / blocks), to = Math.floor(BORDER / blocks)
-        for (let x = from; x <= to; x++) for (let y = from; y <= to; y++) yield { zoom, x, y }
+        const index = (block: number) => Math.floor(block / blocks)
+        for (let x = index(-BORDER); x <= index(BORDER); x++) {
+            for (let y = index(-BORDER + GRID_OFFSET); y <= index(BORDER + GRID_OFFSET); y++) yield { zoom, x, y }
+        }
     }
 }
 
-// Where Dynmap keeps a Leaflet tile.
+// Where Dynmap keeps a Leaflet tile. It numbers tiles in full-size (zoom 4)
+// ones, counting northward. A zoomed-out tile has the number of the full-size
+// tile in its north-west corner.
 export function dynmapUrl({ zoom, x, y }: Tile) {
     const out = 4 - zoom, step = 2 ** out
-    const tx = x * step, ty = -(y + 1) * step
+    const tx = x * step, ty = -y * step
     const prefix = out ? 'z'.repeat(out) + '_' : ''
     return `${TILES}/${Math.floor(tx / 32)}_${Math.floor(ty / 32)}/${prefix}${tx}_${ty}.png`
 }

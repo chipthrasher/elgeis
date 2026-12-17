@@ -12,6 +12,10 @@ import { getParam, setParam } from './url.ts'
 // Leaflet's Simple CRS puts north (negative z) up when lat = -z.
 export const toLatLng = (x: number, z: number) => L.latLng(-z, x)
 
+// Simple, but with rows of tiles starting 8 blocks north of z = 0, where
+// Dynmap's do, so its tiles land on the right blocks at every zoom.
+const CRS = L.extend({}, L.CRS.Simple, { transformation: L.transformation(1, 0, -1, 8) })
+
 // Distance from (0, 0) to the world border in the Overworld.
 export const MAP_SIZE = 5500
 
@@ -32,7 +36,7 @@ function viewFromUrl() {
 export function createMap(): { map: L.Map, dynmap: L.TileLayer } {
     const view = viewFromUrl()
     const map = L.map('layers', {
-        crs: L.CRS.Simple,
+        crs: CRS,
         zoom: view.zoom,
         minZoom: MIN_ZOOM,
         maxZoom: MAX_ZOOM,
