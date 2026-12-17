@@ -39,9 +39,11 @@ tasks:
   pull:
     desc: Make the backend pull in the layers remote now, not in a few minutes
     cmds:
-      # The newest such process: in the dev setup, node --watch's child.
+      # Signals the backend, which pulls and rebuilds the layers (a plain git
+      # pull wouldn't rebuild them). `^node` skips this shell, and -n picks
+      # node --watch's child, not the watcher, in the dev setup.
       - task: compose
-        vars: { DEV: '{{.DEV}}', ARGS: "exec backend sh -c 'kill -HUP $(pgrep -n -f backend/main.ts)'" }
+        vars: { DEV: '{{.DEV}}', ARGS: "exec backend sh -c 'kill -HUP $(pgrep -n -f \"^node .*backend/main.ts\")'" }
 
   logs:
     desc: 'Follow the logs, e.g. `task logs` or `task logs -- backend`'
