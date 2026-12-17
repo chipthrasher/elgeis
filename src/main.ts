@@ -38,7 +38,7 @@ async function main() {
     const layers = [...built, ...pending.filter(p => !built.some(l => l.layer.id === p.layer.id))]
     const { map, dynmap } = createMap()
     addPanes(map, layers.map(l => l.layer.id))
-    addExportButton(map)
+    const openExport = addExportButton(map)
 
     // Everything that can be shown or hidden: each map layer, plus the dynmap
     // image beneath them. Official layers are listed in the layers control by
@@ -75,6 +75,7 @@ async function main() {
     const failed = (title: string) => (e: unknown) => editor.show(title, (e as Error).message)
     if (page === 'moderate' && user?.role === 'admin') editor.moderate(rest[0]).catch(failed('Moderate'))
     else if (page === 'layers' && rest[1] === 'settings' && layerInfos.some(l => l.id === rest[0] && l.canAdmin)) editor.settings(rest[0]).catch(failed('Layer settings'))
+    else if (page === 'export') openExport()
     else setPath('/')
 
     // Links in notification emails open a change request.

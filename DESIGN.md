@@ -118,7 +118,8 @@ Done. The Sheet was imported once (portals and highway lines into the Nether lay
 
 ## Export
 
-- **"Export image" saves the whole map as a PNG, made in the browser.** It's the map as shown, at the zoom it's at, so the image looks like the screen, at twice its resolution. Only the view is ever drawn, so it pans across the map a screenful at a time and stitches the shots together. It writes the PNG a band of rows at a time, so it works at every zoom, even where the image (88,000 pixels a side at zoom 2) is bigger than any canvas a browser will make.
+- **"Export image" saves the map as a PNG or JPG, made in the browser.** It's the map as shown, at the zoom it's at, so the image looks like the screen, at 0.5× to 4× its resolution (2× to start with), cropped to two corners picked in blocks (the world border to start with, and never past it). Only the view is ever drawn, so it pans across the map a screenful at a time and stitches the shots together. It writes a PNG a band of rows at a time, so it works at every zoom, even where the image (88,000 pixels a side at zoom 2 and 2×) is bigger than any canvas a browser will make. A JPG goes through a canvas, so it's only offered up to the biggest one a browser will make. The file's name has the zoom, size, and time it was saved.
+- **The export has a URL,** so it can be shared: `/export?format=jpg&scale=2&from=-1000,-500&to=1000,500` opens it with those picked, along with the view and layers in the rest of the URL. The form keeps the URL in step while it's open.
 
 ## Random future ideas
 

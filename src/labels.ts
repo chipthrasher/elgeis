@@ -1,19 +1,25 @@
 // Names drawn inside polygons. Each name sits at the point deepest inside its
-// polygon. Names that would overlap are hidden, with roomier polygons getting
-// first pick, so small polygons get their names when nothing's in the way.
+// polygon, wrapped onto several lines if need be, at the largest font size
+// (between --label-max and --label-min in style.css) that fits in the polygon
+// and the world border without overlapping another name. Roomier polygons pick
+// first, and names that fit at no size are hidden. Names are fitted when the zoom or
+// the layers change, not when the map pans, so they stay put; panning only
+// hides the names that would run off the screen.
 
 import L from 'leaflet'
 import polylabel from 'polylabel'
 import { DIMENSION_SCALE, type Position } from '../shared/layer.ts'
 import { el } from './dom.ts'
 import { paneFor, type MapObject } from './layers.ts'
-import { toLatLng } from './map.ts'
+import { MAP_SIZE, toLatLng } from './map.ts'
 
 interface Label {
     span: HTMLElement
     latLng: L.LatLng
-    // Radius of the largest circle inside the polygon, used as priority.
+    // Radius of the largest circle inside the polygon, in blocks.
     room: number
+    // Where the name was fitted, in pixels, if it was.
+    box?: L.Bounds
 }
 
 // Returns a function that stops refitting them; they're removed with their objects.
@@ -46,24 +52,49 @@ export function addLabels(map: L.Map, objects: MapObject[], labelOf: (o: MapObje
 
     labels.sort((a, b) => b.room - a.room)
 
-    // Space kept between names, in pixels.
-    const GAP = 4
-
     function fit() {
         const zoom = map.getZoom()
+        // Settings from style.css.
+        const css = getComputedStyle(document.documentElement)
+        const [max, min, step, gap, overflow] = ['max', 'min', 'step', 'gap', 'overflow'].map(name => parseFloat(css.getPropertyValue(`--label-${name}`)))
+        // Names stay inside the world border.
+        const world = L.bounds(map.project(toLatLng(-MAP_SIZE, -MAP_SIZE), zoom), map.project(toLatLng(MAP_SIZE, MAP_SIZE), zoom))
         const placed: L.Bounds[] = []
-        for (const { span, latLng } of labels) {
-            // Labels in hidden layers aren't in the page and measure 0.
-            const size = L.point(span.offsetWidth + GAP, span.offsetHeight + GAP)
-            if (size.x === GAP) continue
+        for (const label of labels) {
+            const { span, latLng, room } = label
+            label.box = undefined
+            // Labels in hidden layers aren't in the page and can't be measured.
+            if (!span.offsetParent) continue
             const center = map.project(latLng, zoom)
-            const box = L.bounds(center.subtract(size.divideBy(2)), center.add(size.divideBy(2)))
-            const crowded = placed.some(b => b.overlaps(box))
-            span.classList.toggle('crowded', crowded)
-            if (!crowded) placed.push(box)
+            // A name fits in the square around the polygon's largest circle,
+            // grown by --label-overflow.
+            const width = 2 * room * map.getZoomScale(zoom, 0) * overflow
+            span.style.maxWidth = `${width}px`
+            let box: L.Bounds | undefined
+            for (let size = max; size >= min && !box; size -= step) {
+                span.style.fontSize = `${size}px`
+                const half = L.point(span.offsetWidth + gap, span.offsetHeight + gap).divideBy(2)
+                const b = L.bounds(center.subtract(half), center.add(half))
+                // scrollWidth is past the width when a word is too long to wrap.
+                if (span.scrollWidth <= width && span.offsetHeight <= width && world.contains(b) && !placed.some(p => p.overlaps(b))) box = b
+            }
+            span.classList.toggle('crowded', !box)
+            if (box) placed.push(label.box = box)
         }
+        clip()
     }
+
+    function clip() {
+        const screen = map.getPixelBounds()
+        for (const { span, box } of labels) span.classList.toggle('offscreen', !!box && !screen.contains(box))
+    }
+
+    // zoomend comes before the moveend of the same zoom.
     map.on('zoomend overlayadd overlayremove', fit)
+    map.on('moveend', clip)
     fit()
-    return () => { map.off('zoomend overlayadd overlayremove', fit) }
+    return () => {
+        map.off('zoomend overlayadd overlayremove', fit)
+        map.off('moveend', clip)
+    }
 }

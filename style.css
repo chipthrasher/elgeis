@@ -36,12 +36,23 @@
   --opacity-dynmap-faded: 0.35; /* the base map image, then too */
 
   --line-width: 0.12rem;
+  --col-borders: rgba(0,0,0,0.4);      /* political region outlines */
+  --border-width: 2px;
   --box-shadow: 0.3rem 0.3rem 1.3rem rgba(0, 0, 0, 0.2);
   --box-shadow-dark: 0.3rem 0.3rem 1.3rem rgba(0, 0, 0, 0.4);
 
   --font-serif: "Fraunces", serif;
   --font-sans: "Roboto", sans-serif;
   --font-mono: "Roboto Mono", monospace;
+
+  /* Polygon names (see labels.ts) shrink from the max font size to the min,
+     a step at a time, until they fit; names that never fit are hidden. */
+  --label-max: 15px;
+  --label-min: 9px;
+  --label-step: 1px;
+  --label-gap: 4px;     /* space kept between names */
+  --label-overflow: 2;  /* how far past its polygon a name may reach: 1 keeps it
+                           in the square around the polygon's largest circle */
 }
 
 html {
@@ -953,7 +964,9 @@ path.editing {
 }
 
 .polygon {
-  stroke-width: 1.5px;
+  /* Overrides the color Leaflet gives each polygon's outline. */
+  stroke: var(--col-borders);
+  stroke-width: var(--border-width);
   fill-opacity: var(--opacity-polygons);
 }
 
@@ -972,16 +985,22 @@ path.editing {
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  white-space: nowrap;
+  /* Wraps at the max-width labels.ts sets, not the tiny icon's. */
+  width: max-content;
+  text-align: center;
+  text-wrap: balance;
+  line-height: 1.1;
   font-family: var(--font-serif);
   font-weight: 500;
-  font-size: 0.9rem;
   color: var(--col-lightest);
   text-shadow: 0 0 3px rgba(0, 0, 0, 0.7), 0 0 6px rgba(0, 0, 0, 0.4);
   pointer-events: none;
 }
 
-.polygon-label span.crowded {
+/* Exporting pans the map a screenful at a time (see export.ts), so names
+   running off the screen stay then. */
+.polygon-label span.crowded,
+body:not(:has(.exporting)) .polygon-label span.offscreen {
   visibility: hidden;
 }
 
@@ -1342,9 +1361,10 @@ dialog.browse .browse-row > button {
   background: var(--col-darkest);
 }
 
-/* The export button (see export.ts): a word, so as wide as it needs */
-.leaflet-bar a.export {
-  width: auto;
-  padding: 0 0.5rem;
-  font-size: 0.8rem;
+/* The date and the export button side by side, the button on the right.
+   Leaflet puts the newest control first in a bottom corner. */
+.leaflet-bottom.leaflet-right {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: flex-end;
 }

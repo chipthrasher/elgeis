@@ -13,7 +13,7 @@ import { getParam, setParam } from './url.ts'
 export const toLatLng = (x: number, z: number) => L.latLng(-z, x)
 
 // Distance from (0, 0) to the world border in the Overworld.
-const MAP_SIZE = 5500
+export const MAP_SIZE = 5500
 
 // Where the map looks when there's nothing in the URL.
 const HOME = { x: 0, z: 0, zoom: -3 }
