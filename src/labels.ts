@@ -1,8 +1,8 @@
 // Names drawn inside polygons. Each name sits at the point deepest inside its
 // polygon, wrapped onto several lines if need be, at the largest font size
-// (between --label-max and --label-min in style.css) that fits in
-// the polygon without overlapping another name. Roomier polygons pick first,
-// and names that fit at no size are hidden. Names are fitted when the zoom or
+// (between --label-max and --label-min in style.css) that fits in the polygon
+// and the world border without overlapping another name. Roomier polygons pick
+// first, and names that fit at no size are hidden. Names are fitted when the zoom or
 // the layers change, not when the map pans, so they stay put; panning only
 // hides the names that would run off the screen.
 
@@ -11,7 +11,7 @@ import polylabel from 'polylabel'
 import { DIMENSION_SCALE, type Position } from '../shared/layer.ts'
 import { el } from './dom.ts'
 import { paneFor, type MapObject } from './layers.ts'
-import { toLatLng } from './map.ts'
+import { MAP_SIZE, toLatLng } from './map.ts'
 
 interface Label {
     span: HTMLElement
@@ -57,6 +57,8 @@ export function addLabels(map: L.Map, objects: MapObject[], labelOf: (o: MapObje
         // Settings from style.css.
         const css = getComputedStyle(document.documentElement)
         const [max, min, step, gap, overflow] = ['max', 'min', 'step', 'gap', 'overflow'].map(name => parseFloat(css.getPropertyValue(`--label-${name}`)))
+        // Names stay inside the world border.
+        const world = L.bounds(map.project(toLatLng(-MAP_SIZE, -MAP_SIZE), zoom), map.project(toLatLng(MAP_SIZE, MAP_SIZE), zoom))
         const placed: L.Bounds[] = []
         for (const label of labels) {
             const { span, latLng, room } = label
@@ -74,7 +76,7 @@ export function addLabels(map: L.Map, objects: MapObject[], labelOf: (o: MapObje
                 const half = L.point(span.offsetWidth + gap, span.offsetHeight + gap).divideBy(2)
                 const b = L.bounds(center.subtract(half), center.add(half))
                 // scrollWidth is past the width when a word is too long to wrap.
-                if (span.scrollWidth <= width && span.offsetHeight <= width && !placed.some(p => p.overlaps(b))) box = b
+                if (span.scrollWidth <= width && span.offsetHeight <= width && world.contains(b) && !placed.some(p => p.overlaps(b))) box = b
             }
             span.classList.toggle('crowded', !box)
             if (box) placed.push(label.box = box)
