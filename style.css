@@ -36,8 +36,8 @@
   --opacity-dynmap-faded: 0.35; /* the base map image, then too */
 
   --line-width: 0.12rem;
-  --col-borders: black;      /* political region outlines */
-  --border-width: 1.5px;
+  --col-borders: rgba(0,0,0,0.4);      /* political region outlines */
+  --border-width: 2px;
   --box-shadow: 0.3rem 0.3rem 1.3rem rgba(0, 0, 0, 0.2);
   --box-shadow-dark: 0.3rem 0.3rem 1.3rem rgba(0, 0, 0, 0.4);
 
@@ -1091,7 +1091,7 @@ body.picking .leaflet-pane > svg path.leaflet-interactive.edit-only {
   box-shadow: var(--box-shadow);
 }
 
-/* The coordinates, today's date, the export button, and the layer list */
+/* The coordinates, today's date, and the layer list */
 .leaflet-container .map-box,
 .leaflet-container .leaflet-control-layers-expanded {
   padding: 0.6rem;
