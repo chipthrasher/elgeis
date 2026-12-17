@@ -41,9 +41,10 @@ export function createEditor(map: L.Map, layers: MapLayer[], index: ObjectIndex)
     const names = new Names(index)
     const nameOf = (layer: Layer, o: LayerObject) => names.describe(layer, o) || o.id
     let draft: Draft | null = null
-    // The layer whose objects open in the editor when clicked on the map.
-    // While set, every line takes clicks, even where its layer's lines
-    // usually let the mouse through (see layers.ts).
+    // The layer being edited. While set, clicking an object on the map opens
+    // it in the editor, switching to its layer if need be, and every line
+    // takes clicks, even where its layer's lines usually let the mouse
+    // through (see layers.ts).
     let picking: string | null = null
     const setPicking = (layerId: string | null) => {
         picking = layerId
@@ -135,7 +136,7 @@ export function createEditor(map: L.Map, layers: MapLayer[], index: ObjectIndex)
                 coordsToLatLng: ([x, z]) => toLatLng(x * scale, z * scale),
                 pointToLayer: (_, latlng) => L.circleMarker(latlng, { radius: 6, snapIgnore: false } as L.CircleMarkerOptions),
                 style: { className: 'diff-new', snapIgnore: false } as L.PathOptions,
-            }).on('click', () => { if (!drawing && picking === layerId) form(layerId, id) }).addTo(group)
+            }).on('click', () => { if (!drawing && picking) form(layerId, id) }).addTo(group)
         }
         undrawDraft = () => { group.remove(); showDrawn() }
     }
@@ -634,11 +635,12 @@ export function createEditor(map: L.Map, layers: MapLayer[], index: ObjectIndex)
         ])
     }
 
-    // Clicking something on the map, while picking, opens it in the editor.
-    // Returns whether the editor took the click.
+    // Clicking something on the map, while picking, opens it in the editor,
+    // in its own layer if that's one you can edit. Returns whether the editor
+    // took the click.
     function pick(o: MapObject): boolean {
         if (drawing) return true
-        if (picking !== o.layer.id) return false
+        if (!picking || !layers.some(l => l.layer.id === o.layer.id)) return false
         form(o.layer.id, o.object.id)
         return true
     }
