@@ -76,7 +76,7 @@ export async function scrape(dir: string, all: IterableIterator<Tile> = tiles())
             } catch (e) {
                 if (failed++ < 10) console.error(`Tile ${tile.zoom}/${tile.x}/${tile.y} failed:`, (e as Error).message)
             }
-            if (++done % 10000 === 0) console.log(`${done} tiles checked`)
+            if (++done % 1000 === 0) console.log(`${done} tiles checked`)
         }
     }))
     const minutes = Math.round((Date.now() - started) / 60000)
