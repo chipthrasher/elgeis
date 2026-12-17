@@ -36,6 +36,13 @@ tasks:
       - task: compose
         vars: { DEV: '{{.DEV}}', ARGS: down }
 
+  pull:
+    desc: Make the backend pull in the layers remote now, not in a few minutes
+    cmds:
+      # The newest such process: in the dev setup, node --watch's child.
+      - task: compose
+        vars: { DEV: '{{.DEV}}', ARGS: "exec backend sh -c 'kill -HUP $(pgrep -n -f backend/main.ts)'" }
+
   logs:
     desc: 'Follow the logs, e.g. `task logs` or `task logs -- backend`'
     cmds:
