@@ -17,9 +17,11 @@ const DYNMAP = process.env.DYNMAP_URL ?? 'http://dynmap.elgeis.com:10102'
 const TILES = `${DYNMAP}/tiles/8302018/flat2`
 // Distance from (0, 0) to the world border (MAP_SIZE in src/map.ts).
 const BORDER = 5500
-// Leaflet zooms, from as far out as Dynmap goes to as far in as our map goes.
-// The far-out ones are few, so the whole map shows early in a first run.
-const ZOOMS = [-3, -2, -1, 0, 1, 2]
+// Leaflet zooms, from as far out as Dynmap goes to one short of as far in as
+// our map goes: that last one is three quarters of the tiles, and the map
+// stretches zoom 1 to fill it. The far-out ones are few, so the whole map
+// shows early in a first run.
+const ZOOMS = [-3, -2, -1, 0, 1]
 // Downloads at once, so the server isn't swamped.
 const AT_ONCE = 4
 // When the nightly run starts, in UTC.

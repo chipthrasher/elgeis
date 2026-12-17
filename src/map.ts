@@ -47,7 +47,7 @@ export function createMap(): { map: L.Map, dynmap: L.TileLayer } {
     // dynmap service scrapes it (see scripts/scrape-dynmap.ts). main.ts
     // decides whether it shows.
     const dynmap = L.tileLayer('/tiles/{z}/{x}/{y}.png', {
-        tileSize: 128, minZoom: MIN_ZOOM, minNativeZoom: -3, maxNativeZoom: 2,
+        tileSize: 128, minZoom: MIN_ZOOM, minNativeZoom: -3, maxNativeZoom: 1,
         bounds: [[-MAP_SIZE, -MAP_SIZE], [MAP_SIZE, MAP_SIZE]], className: 'dynmap', pane: 'tilePane',
     })
 
