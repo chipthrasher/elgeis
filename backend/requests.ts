@@ -5,7 +5,8 @@
 // them. Approvals run one at a time: each applies its ops to the layers repo,
 // commits, rebuilds the static JSON, marks the request approved, and pushes.
 // Reviewers hear about submitted requests by email, and authors about their
-// requests being approved, rejected, or going stale.
+// requests being approved, rejected, or going stale. Comments go to the
+// author and, once a request is submitted, its reviewers.
 
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
@@ -134,13 +135,27 @@ export function requestRoutes({ db, repo, siteUrl, serially }: Deps) {
         await notify(db, [r.authorId], subject, `${text}\n\n${link(r.id)}\n`)
     }
 
-    // Tell a layer's admins there's a request to review, or the site admins
-    // if it has none.
+    // Who reviews a layer's requests: its admins, or the site admins if it
+    // has none.
+    async function reviewers(layerId: string) {
+        const admins = await db.selectFrom('layerAdmin').select('userId').where('layerId', '=', layerId).execute()
+        const ids = admins.length ? admins : await db.selectFrom('user').select('id as userId').where('role', '=', 'admin').execute()
+        return ids.map(a => a.userId)
+    }
+
+    // Tell a layer's reviewers there's a request to review.
     async function askReviewers(r: Request, author: string) {
-        const admins = await db.selectFrom('layerAdmin').select('userId').where('layerId', '=', r.layerId).execute()
-        const reviewers = admins.length ? admins : await db.selectFrom('user').select('id as userId').where('role', '=', 'admin').execute()
-        await notify(db, reviewers.map(a => a.userId).filter(id => id !== r.authorId), `Review "${r.title}" on the Elgeis Map`,
+        await notify(db, (await reviewers(r.layerId)).filter(id => id !== r.authorId), `Review "${r.title}" on the Elgeis Map`,
             `${author} asks you to review their change request "${r.title}" to ${layerName(r.layerId)}:\n\n${link(r.id)}\n`)
+    }
+
+    // Tell everyone else on a request about a comment: its author, and its
+    // reviewers once it's been submitted to them.
+    async function tellAboutComment(r: Request, commenter: User, body: string) {
+        const ids = new Set([r.authorId, ...r.submittedAt ? await reviewers(r.layerId) : []])
+        ids.delete(commenter.id)
+        await notify(db, [...ids], `${commenter.username} commented on "${r.title || 'Untitled'}"`,
+            `${commenter.username} commented on the change request "${r.title || 'Untitled'}" to ${layerName(r.layerId)}:\n\n${body}\n\n${link(r.id)}\n`)
     }
 
     /* Listing and reading */
@@ -227,6 +242,7 @@ export function requestRoutes({ db, repo, siteUrl, serially }: Deps) {
         if (request.authorId !== user.id && !await canReview(user, request.layerId)) throw fail(403, 'Only the author and reviewers can comment')
         const { body } = await parseBody(c, z.object({ body: z.string().trim().min(1).max(5000) }).strict())
         await addComment(request.id, user.id, body)
+        await tellAboutComment(request, user, body)
         return c.json(await present(request, user, true))
     })
 

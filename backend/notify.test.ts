@@ -51,6 +51,39 @@ test('reviewers hear about submitted requests, and authors about what happens to
     assert.match(sent[1].text, /alex approved .*They said: Nice/s)
 })
 
+test('comments go to the author and, once submitted, the reviewers, but not the commenter', { skip }, async () => {
+    const { db, signIn } = await testApp()
+    const steve = await signIn('steve@example.com', 'steve')
+    const alex = await signIn('alex@example.com', 'alex')
+    const admin = await signIn('admin@example.com', 'boss')
+    await db.updateTable('user').set({ role: 'admin' }).where('username', '=', 'boss').execute()
+    await admin('/api/layers/nations/admins', { username: 'alex' })
+    const sent: { to: string, subject: string, text: string }[] = []
+    const send = async () => {
+        sent.length = 0
+        await sendQueued(db, async (to, subject, text) => { sent.push({ to, subject, text }) }, () => '')
+        return sent.map(m => m.to)
+    }
+    const { id } = await (await steve('/api/requests', { layerId: 'nations', title: 'Green', ops: [recolor('#00ff00')] })).json()
+    const comment = (as: typeof steve, body: string) => as(`/api/requests/${id}/comments`, { body })
+
+    // A draft's reviewers haven't been asked yet.
+    await comment(steve, 'Draft note')
+    assert.deepEqual(await send(), [])
+    await comment(alex, 'Looks good so far')
+    assert.deepEqual(await send(), ['steve@example.com'])
+    assert.equal(sent[0].subject, 'alex commented on "Green"')
+    assert.match(sent[0].text, new RegExp(`Looks good so far\\n\\nhttp://map.test/\\?request=${id}\\n`))
+
+    await steve(`/api/requests/${id}/submit`, {})
+    await send()
+    await comment(steve, 'Ready now')
+    assert.deepEqual(await send(), ['alex@example.com'])
+    // Site admins can comment too, though alex reviews this layer.
+    await comment(admin, 'Fine by me')
+    assert.deepEqual((await send()).sort(), ['alex@example.com', 'steve@example.com'])
+})
+
 test("failed emails are retried, and given up on after a few tries", { skip }, async () => {
     const { db, signIn } = await testApp()
     await signIn('steve@example.com', 'steve')
