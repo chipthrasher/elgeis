@@ -1,17 +1,16 @@
-// "Export image" (top-left, under the zoom buttons): saves the whole map as a
-// PNG, as it's shown now (the layers turned on, their order, highlights, and
-// so on) and at the zoom it's at, so the image looks like the screen, only
-// sharper (see SCALE). Only the view is ever drawn, so it pans across the map
-// a screenful at a time, snapping each, and writes them into one image, a
-// band of rows at a time.
+// "Export image" (top-left, under the zoom buttons): saves the map inside the
+// world border as a PNG, as it's shown now (the layers turned on, their order,
+// highlights, and so on) and at the zoom it's at, so the image looks like the
+// screen, only sharper (see SCALE). Only the view is ever drawn, so it pans
+// across the map a screenful at a time, snapping each, and writes them into
+// one image, a band of rows at a time.
 
 import L from 'leaflet'
 import { domToCanvas } from 'modern-screenshot'
 import { el } from './dom.ts'
+import { MAP_SIZE, toLatLng } from './map.ts'
 import { pngWriter } from './png.ts'
 
-// Room around the map, in pixels.
-const MARGIN = 32
 // How far a line can stick out of its shape, in pixels: half the widest line.
 const LINE_ROOM = 16
 // Pixels in the image for each on screen, so it's sharp when zoomed in.
@@ -40,18 +39,9 @@ async function exportImage(map: L.Map) {
     // The map's top-left corner, in pixels at this zoom.
     const corner = () => map.containerPointToLayerPoint([0, 0]).add(map.getPixelOrigin()).round()
 
-    // Everything drawn, in pixels at this zoom: shapes and images by where
-    // they are, and dots and labels by what they cover, as labels stick out
-    // of their markers.
-    const bounds = L.latLngBounds([])
-    map.eachLayer(l => { if (l instanceof L.Polyline || l instanceof L.ImageOverlay) bounds.extend(l.getBounds()) })
-    for (const e of container.querySelectorAll('.leaflet-marker-icon, .leaflet-marker-icon *')) {
-        const r = e.getBoundingClientRect(), box = container.getBoundingClientRect()
-        if (r.width) bounds.extend(L.latLngBounds(map.containerPointToLatLng([r.left - box.left, r.top - box.top]), map.containerPointToLatLng([r.right - box.left, r.bottom - box.top])))
-    }
-    if (!bounds.isValid()) return
-    const min = map.project(bounds.getNorthWest(), zoom).floor().subtract([MARGIN, MARGIN])
-    const max = map.project(bounds.getSouthEast(), zoom).ceil().add([MARGIN, MARGIN])
+    // The world border, in pixels at this zoom.
+    const min = map.project(toLatLng(-MAP_SIZE, -MAP_SIZE), zoom).round()
+    const max = map.project(toLatLng(MAP_SIZE, MAP_SIZE), zoom).round()
     // The image's size. Everything else is in pixels on screen.
     const width = (max.x - min.x) * SCALE, height = (max.y - min.y) * SCALE
     const bandHeight = Math.max(1, Math.min(view.y, Math.floor(BAND_PIXELS / width / SCALE)))
