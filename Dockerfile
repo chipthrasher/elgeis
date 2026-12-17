@@ -14,8 +14,14 @@ RUN npx esbuild src/main.ts --bundle --format=esm --outdir=dist --loader:.png=fi
 
 FROM caddy:2-alpine AS proxy
 COPY Caddyfile /etc/caddy/Caddyfile
-COPY index.html style.css favicon.png dynmap.jpg /srv/site/
+COPY index.html style.css favicon.png /srv/site/
 COPY --from=frontend /app/dist /srv/dist
+
+# Scrapes the Dynmap (see scripts/scrape-dynmap.ts). Needs nothing from npm.
+FROM node:22-alpine AS dynmap
+WORKDIR /app
+COPY scripts/scrape-dynmap.ts scripts/
+CMD ["node", "scripts/scrape-dynmap.ts", "/data/tiles"]
 
 FROM node:22-alpine AS backend
 RUN apk add --no-cache git openssh-client
