@@ -1,6 +1,6 @@
 // Names drawn inside polygons. Each name sits at the point deepest inside its
 // polygon, wrapped onto several lines if need be, at the largest font size
-// (between --label-font-max and --label-font-min in style.css) that fits in
+// (between --label-max and --label-min in style.css) that fits in
 // the polygon and on screen without overlapping another name. Roomier
 // polygons pick first, and names that fit at no size are hidden. Refits
 // whenever the map moves.
@@ -49,27 +49,25 @@ export function addLabels(map: L.Map, objects: MapObject[], labelOf: (o: MapObje
 
     labels.sort((a, b) => b.room - a.room)
 
-    // Space kept between names, in pixels.
-    const GAP = 4
-
     function fit() {
         const zoom = map.getZoom()
+        // Settings from style.css.
         const css = getComputedStyle(document.documentElement)
-        const max = parseFloat(css.getPropertyValue('--label-font-max'))
-        const min = parseFloat(css.getPropertyValue('--label-font-min'))
+        const [max, min, step, gap, overflow] = ['max', 'min', 'step', 'gap', 'overflow'].map(name => parseFloat(css.getPropertyValue(`--label-${name}`)))
         const screen = map.getPixelBounds()
         const placed: L.Bounds[] = []
         for (const { span, latLng, room } of labels) {
             // Labels in hidden layers aren't in the page and can't be measured.
             if (!span.offsetParent) continue
             const center = map.project(latLng, zoom)
-            // A name fits in the square around the polygon's largest circle.
-            const width = 2 * room * map.getZoomScale(zoom, 0)
+            // A name fits in the square around the polygon's largest circle,
+            // grown by --label-overflow.
+            const width = 2 * room * map.getZoomScale(zoom, 0) * overflow
             span.style.maxWidth = `${width}px`
             let box: L.Bounds | undefined
-            for (let size = max; size >= min && !box; size--) {
+            for (let size = max; size >= min && !box; size -= step) {
                 span.style.fontSize = `${size}px`
-                const half = L.point(span.offsetWidth + GAP, span.offsetHeight + GAP).divideBy(2)
+                const half = L.point(span.offsetWidth + gap, span.offsetHeight + gap).divideBy(2)
                 const b = L.bounds(center.subtract(half), center.add(half))
                 // scrollWidth is past the width when a word is too long to wrap.
                 if (span.scrollWidth <= width && span.offsetHeight <= width && screen.contains(b) && !placed.some(p => p.overlaps(b))) box = b

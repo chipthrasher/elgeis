@@ -43,9 +43,14 @@
   --font-sans: "Roboto", sans-serif;
   --font-mono: "Roboto Mono", monospace;
 
-  /* Polygon names shrink from the max to the min to fit; in px. */
-  --label-font-max: 15px;
-  --label-font-min: 9px;
+  /* Polygon names (see labels.ts) shrink from the max font size to the min,
+     a step at a time, until they fit; names that never fit are hidden. */
+  --label-max: 15px;
+  --label-min: 9px;
+  --label-step: 1px;
+  --label-gap: 4px;     /* space kept between names */
+  --label-overflow: 2;  /* how far past its polygon a name may reach: 1 keeps it
+                           in the square around the polygon's largest circle */
 }
 
 html {
